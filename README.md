@@ -27,10 +27,14 @@ Overlapping statements are fine: a payment already saved is not added again.
 ## What you get
 
 - Automatic categories and tags, with a quick review for the ones it isn't sure about.
-- Calendar, date filters, search, cash flow and yearly recap.
-- Budgets, repeating bills with reminders, and trips or events with their own totals.
-- Splits (equally, by percent or by amount) and loans, with who owes you what.
-- Several accounts and profiles, dark mode, colour themes, app lock and a home screen widget.
+- Calendar, date filters, search, cash flow, balance history and net worth.
+- A recap with your spending habits, biggest and repeating payments, and a page for each category and place.
+- Budgets (with rollover or one flexible number), alerts, bill and card due reminders, and savings goals.
+- Splits (equally, by percent or by amount, also repeating) and loans, with who owes you what and a UPI payment link.
+- Trips or events with their own totals and settle-up.
+- Your own category groups, pictures and order, and a Home screen arranged the way you like.
+- Several accounts and profiles, dark mode, eight colour themes and app icons, app lock and a home screen widget.
+- A statement folder that lists just your PDFs, and "Share to Sift" from other apps.
 - Password-locked backups and CSV export.
 - Optional end-to-end encrypted sync across your phones, and profiles shared with a partner.
 
