@@ -115,8 +115,9 @@ fun HomeScreen(model: AppModel, add: () -> Unit) {
                             Pill({ model.search = ""; model.tab(Screen.Spends) }) { Text("See all") }
                         }
                     }
-                    items(view.items.take(8), key = { it.id }) { item ->
-                        TxnCard(model, item) { model.open(Screen.Detail(item.id, view.items.take(8).map { it.id })) }
+                    item {
+                        val latest = view.items.take(8)
+                        TxnGroup(latest) { item -> TxnRow(model, item) { model.open(Screen.Detail(item.id, latest.map { it.id })) } }
                     }
                     }
                 }

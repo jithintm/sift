@@ -96,17 +96,23 @@ fun SpendsScreen(model: AppModel) {
                 Note("${list.size} found · spent ${rupees(list.sumOf { it.spend })}", modifier = Modifier.weight(1f).padding(top = 14.dp))
             }
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().swipeMonths(model, !allTime && dates == null), contentPadding = listPadding, verticalArrangement = if (model.compact) Arrangement.spacedBy(4.dp) else listGap) {
-            itemsIndexed(list, key = { _, i -> i.id }) { at, item ->
-              Column {
-                if (at == 0 || list[at - 1].txn.date != item.txn.date)
-                    Text(day(item.txn.date), Modifier.fillMaxWidth().padding(vertical = if (model.compact) 0.dp else 4.dp), color = soft, style = MaterialTheme.typography.labelLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                if (at == 0 || list[at - 1].txn.date != item.txn.date) Spacer(Modifier.height(if (model.compact) 2.dp else 6.dp))
-                fun toggle() { selected = if (item.id in selected) selected - item.id else selected + item.id }
-                TxnCard(model, item, item.id in selected, dated = false, onLong = ::toggle) {
-                    if (selected.isEmpty()) model.open(Screen.Detail(item.id, list.map { it.id })) else toggle()
+        val days = remember(list) { list.groupBy { it.txn.date }.toList() }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().swipeMonths(model, !allTime && dates == null), contentPadding = listPadding, verticalArrangement = Arrangement.Top) {
+            // One sheet, with a small date line where the day changes.
+            itemsIndexed(days, key = { _, d -> d.first.toEpochDay() }) { at, (date, payments) ->
+                TxnGroup(payments, first = at == 0, last = at == days.lastIndex, head = {
+                    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = if (model.compact) 6.dp else 10.dp)) {
+                        Text(day(date), Modifier.weight(1f), color = soft, style = MaterialTheme.typography.labelMedium)
+                        // A single payment already shows its own amount.
+                        val spent = payments.sumOf { it.spend }
+                        if (payments.size > 1 && spent > 0) Text(rupees(spent), color = soft, style = MaterialTheme.typography.labelMedium)
+                    }
+                }) { item ->
+                    fun toggle() { selected = if (item.id in selected) selected - item.id else selected + item.id }
+                    TxnRow(model, item, item.id in selected, dated = false, onLong = ::toggle) {
+                        if (selected.isEmpty()) model.open(Screen.Detail(item.id, list.map { it.id })) else toggle()
+                    }
                 }
-              }
             }
         }
         if (selected.isNotEmpty()) BulkBar(model, selected) { selected = emptySet() }

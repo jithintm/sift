@@ -1,5 +1,7 @@
 package com.jithintm.sift.ui
 
+import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.foundation.background
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -168,26 +170,47 @@ fun Meter(name: String, value: String, fraction: Float, color: Color = accent, n
     }
 }
 
-/** One payment: its category as a picture, who and when, and how much. */
+/** One payment: its category as a picture, who and when, and how much. Sits inside a [TxnGroup]. */
 @Composable
-fun TxnCard(model: AppModel, item: Item, selected: Boolean = false, dated: Boolean = true, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
+fun TxnRow(model: AppModel, item: Item, selected: Boolean = false, dated: Boolean = true, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
     val t = item.txn
-    Card(
-        Modifier.fillMaxWidth().combinedClickableOnce(onClick, onLong), MaterialTheme.shapes.large,
-        CardDefaults.cardColors(containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest),
-        border = if (selected) BorderStroke(2.dp, accent) else null,
-    ) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = if (model.compact) 6.dp else 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            CategoryBadge(item.category, if (model.compact) 32.dp else 46.dp)
-            Column(Modifier.weight(1f), Arrangement.spacedBy(if (model.compact) 0.dp else 2.dp)) {
-                Text(item.payee, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Note("${if (dated) "${shortDay(t.date)} · " else ""}${if (t.time >= 0) "${clockTime(t.time)} · " else ""}${if (item.skipped) "Skipped" else item.category}${if (item.category == Categories.LENT) item.shares.joinToString { " to ${it.person}" } else if (item.shares.isNotEmpty()) " · split" else ""} · ${t.account.substringBefore(':').let { when (it) { GPay.WALLET -> "UPI Lite"; GPay.CARD, "CARD" -> "Card"; else -> it } }}")
-            }
-            Text((if (t.amount > 0) "+" else "−") + rupees(kotlin.math.abs(t.amount), t.amount % 100 != 0L), color = if (t.amount > 0) inColor else MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.titleMedium, maxLines = 1)
+    Row(Modifier.fillMaxWidth().background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+        .combinedClickableOnce(onClick, onLong).padding(horizontal = 14.dp, vertical = if (model.compact) 6.dp else 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        CategoryBadge(item.category, if (model.compact) 32.dp else 46.dp)
+        Column(Modifier.weight(1f), Arrangement.spacedBy(if (model.compact) 0.dp else 2.dp)) {
+            Text(item.payee, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Note("${if (dated) "${shortDay(t.date)} · " else ""}${if (t.time >= 0) "${clockTime(t.time)} · " else ""}${if (item.skipped) "Skipped" else item.category}${if (item.category == Categories.LENT) item.shares.joinToString { " to ${it.person}" } else if (item.shares.isNotEmpty()) " · split" else ""} · ${t.account.substringBefore(':').let { when (it) { GPay.WALLET -> "UPI Lite"; GPay.CARD, "CARD" -> "Card"; else -> it } }}")
+        }
+        Text((if (t.amount > 0) "+" else "−") + rupees(kotlin.math.abs(t.amount), t.amount % 100 != 0L), color = if (t.amount > 0) inColor else MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.titleMedium, maxLines = 1)
+    }
+}
+
+/**
+ * Payments that belong together, on one card with a hairline between them. Groups stacked with no
+ * gap read as one sheet when only the [first] and [last] are rounded.
+ */
+@Composable
+fun TxnGroup(items: List<Item>, first: Boolean = true, last: Boolean = true, head: (@Composable () -> Unit)? = null, row: @Composable (Item) -> Unit) {
+    val round = MaterialTheme.shapes.large
+    val flat = CornerSize(0.dp)
+    val shape = round.copy(topStart = if (first) round.topStart else flat, topEnd = if (first) round.topEnd else flat,
+        bottomStart = if (last) round.bottomStart else flat, bottomEnd = if (last) round.bottomEnd else flat)
+    val line = @Composable { HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = MaterialTheme.colorScheme.surfaceContainer) }
+    Card(Modifier.fillMaxWidth(), shape, CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest)) {
+        if (!first) line()
+        head?.invoke()
+        items.forEachIndexed { i, item ->
+            if (i > 0) line()
+            row(item)
         }
     }
 }
+
+/** A payment on a card of its own, where payments are listed among other things. */
+@Composable
+fun TxnCard(model: AppModel, item: Item, selected: Boolean = false, dated: Boolean = true, onLong: (() -> Unit)? = null, onClick: () -> Unit) =
+    TxnGroup(listOf(item)) { TxnRow(model, it, selected, dated, onLong, onClick) }
 
 @Composable
 fun AskText(title: String, label: String, start: String = "", number: Boolean = false, secret: Boolean = false, allowEmpty: Boolean = false,
