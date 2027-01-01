@@ -39,7 +39,7 @@ data class AccountInfo(val id: String, val name: String, val holder: String) {
 }
 
 /** The dates one uploaded statement covers. */
-data class Span(val account: String, val from: LocalDate, val to: LocalDate, /** For a card statement, what will be collected for it. */ val due: Long = 0)
+data class Span(val account: String, val from: LocalDate, val to: LocalDate, /** For a card statement, what will be collected for it. */ val due: Long = 0, val dueOn: LocalDate? = null)
 
 data class Trip(val id: String, val name: String, val from: LocalDate?, val to: LocalDate?, val budget: Long, val inBudget: Boolean)
 
@@ -53,7 +53,7 @@ class Snapshot(records: Collection<Record>) {
         Txn(it.id, it.str("account"), LocalDate.ofEpochDay(it.long("date")), it.str("narration"), it.str("ref"), it.long("amount"), it.long("balance"), it.long("seq").toInt(),
             if ("time" in it.body) it.long("time").toInt() else -1)
     }
-    val spans = of(Kind.STATEMENT).map { Span(it.str("account"), LocalDate.ofEpochDay(it.long("from")), LocalDate.ofEpochDay(it.long("to")), it.long("due")) }
+    val spans = of(Kind.STATEMENT).map { Span(it.str("account"), LocalDate.ofEpochDay(it.long("from")), LocalDate.ofEpochDay(it.long("to")), it.long("due"), it.long("dueOn").takeIf { d -> d != 0L }?.let(LocalDate::ofEpochDay)) }
     val accounts = of(Kind.ACCOUNT).associate { it.id to AccountInfo(it.id, it.str("name"), it.str("holder")) }
     val categoryOf = values(Kind.CATEGORY_OF)
     val notes = values(Kind.NOTE)
@@ -77,6 +77,7 @@ class Snapshot(records: Collection<Record>) {
         Trip(it.id, it.str("name"), day("from"), day("to"), it.long("budget"), it.flag("inBudget"))
     }
     val splitRules = of(Kind.SPLIT_RULE).mapNotNull(SplitRule::of).associateBy { it.payee }
+    val fixed = of(Kind.FIXED).filter { it.flag("v") }.map { it.id }.toSet()
     val notBills = of(Kind.NOT_BILL).map { it.id }.toSet()
 
     /** The covered dates, keyed the same way as [Item.accountKey]. */

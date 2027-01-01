@@ -24,9 +24,17 @@ class View(
     val notBills: Set<String>,
     val rolls: Map<String, Roll> = emptyMap(),
     val splitRules: Map<String, SplitRule> = emptyMap(),
+    val fixed: Set<String> = emptySet(),
+    val cardDues: List<CardDue> = emptyList(),
 ) {
     val categories: List<String> = Categories.builtIn + custom.keys.filter { it !in Categories.builtIn }.sorted()
     val recurring: List<Recurring> by lazy { Insights.recurring(items, coverage, notBills) }
+
+    /** What is free until the next salary, when there is enough to say. */
+    fun free(today: LocalDate): Free? {
+        val asOf = accounts.minOfOrNull { it.asOf } ?: return null
+        return Plan.free(accounts.sumOf { it.balance }, asOf, today, items, recurring, coverage, cardDues)
+    }
 
     /** What [name] has spent against its budget in [month]. */
     fun used(name: String, month: YearMonth): Long = items.filter { it.month == month }
@@ -61,7 +69,7 @@ class View(
             val budgets = own?.budgets.orEmpty()
             return View(items, Coverage(spans), accounts, budgets, snaps.values.flatMap { it.trips }.distinctBy { it.id },
                 merged { it.words }, merged { it.rules }, merged { it.aliases }, merged { it.categories },
-                snaps.values.flatMap { it.notBills }.toSet(), own?.rolls.orEmpty(), merged { it.splitRules })
+                snaps.values.flatMap { it.notBills }.toSet(), own?.rolls.orEmpty(), merged { it.splitRules }, snaps.values.flatMap { it.fixed }.toSet(), Plan.cardDues(items, spans))
         }
     }
 }

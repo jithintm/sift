@@ -40,6 +40,8 @@ object Kind {
     const val CATEGORY = "category"
     const val BUDGET = "budget"
     const val SPLIT_RULE = "splitRule"
+    /** A category whose spending is a fixed cost. */
+    const val FIXED = "fixed"
     const val TRIP = "trip"
     const val NOT_BILL = "notbill"
     /** The profile's own name, so that it travels with sync. */

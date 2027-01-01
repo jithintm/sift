@@ -13,6 +13,8 @@ data class CardStatement(
     val due: Long,
     /** The rows add up to the statement's own totals. */
     val checked: Boolean,
+    /** When the bank collects it. */
+    val dueOn: LocalDate? = null,
 )
 
 data class CardImport(
@@ -32,6 +34,7 @@ object Cards {
     private val number = Regex("""(?:Card\s*No\.?|Number)\D{0,6}\d{4,6}[Xx*]{4,}(\d{4})""", RegexOption.IGNORE_CASE)
     // Date | time, description, reward points, then "+" for money back, the rupee sign and the amount.
     private val row = Regex("""^(\d{2})/(\d{2})/(\d{4})\s*\|?\s*(\d{2}):(\d{2})\s+(.+?)\s+(?:[+-]\s*\d+\s+)?(\+\s*)?(?:[^\d\s+]\s?)?([\d,]+\.\d{2})(?:\s+\S)?$""")
+    private val dueDate = Regex("""[\d,]+\.\d{2}\s+$DAY\s*$""")
     private val money = Regex("""[\d,]+\.\d{2}""")
     private val city = Regex("""\s*(BENGALURU|BANGALORE|MUMBAI|GURGAON|GURUGRAM|NEW ?DELHI|DELHI|CHENNAI|HYDERABAD|PUNE|KOCHI|ERNAKULAM|KOLKATA|NOIDA)\s*$""", RegexOption.IGNORE_CASE)
 
@@ -66,7 +69,9 @@ object Cards {
         val due = totals?.let { it.getOrNull(4) ?: ((it[0] - it[1] + it[2] + it[3] + 50) / 100 * 100).coerceAtLeast(0) } ?: 0
         val title = lines.firstNotNullOfOrNull { Regex("""^(?:DUPLICATE\s+)?(.*?)\s*Credit\s*Card\s*Statement""", RegexOption.IGNORE_CASE).find(it.trim()) }
         return CardStatement(title?.groupValues?.get(1).orEmpty().ifBlank { "HDFC" }, number.find(all)?.groupValues?.get(1) ?: "0000",
-            span.first, span.second, rows, due, checked)
+            span.first, span.second, rows, due, checked,
+            // Printed beside the minimum due, after the statement's period has ended.
+            lines.firstNotNullOfOrNull { l -> dueDate.find(l.trim())?.destructured?.let { (d, m, y) -> day(d, m, y) }?.takeIf { it.isAfter(span.second) } })
     }
 
     private fun near(a: LocalDate, b: LocalDate) = abs(ChronoUnit.DAYS.between(a, b)) <= 2
@@ -120,7 +125,7 @@ object Cards {
         if (existing["${Kind.ACCOUNT}/$account"]?.deleted != false)
             records.add(Record(Kind.ACCOUNT, account, now, author, mapOf("name" to "${statement.card} card")))
         records.add(Record(Kind.STATEMENT, "$account|${statement.from}|${statement.to}", now, author,
-            mapOf("account" to account, "from" to statement.from.toEpochDay(), "to" to statement.to.toEpochDay(), "due" to statement.due)))
+            mapOf("account" to account, "from" to statement.from.toEpochDay(), "to" to statement.to.toEpochDay(), "due" to statement.due) + statement.dueOn?.let { mapOf("dueOn" to it.toEpochDay()) }.orEmpty()))
         return CardImport(records, added, out, duplicates, claimed, refunds)
     }
 }

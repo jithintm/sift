@@ -135,6 +135,9 @@ fun BillsScreen(model: AppModel) {
     Column(Modifier.fillMaxSize()) {
         Header("Bills and repeats", model)
         LazyColumn(contentPadding = listPadding, verticalArrangement = listGap) {
+            items(view.cardDues.filter { !it.paid && !it.date.isBefore(today) }, key = { it.account }) { due ->
+                Box16 { Pair2("Card ··${due.digits} bill · due ${shortDay(due.date)}", rupees(due.amount)) }
+            }
             item { Chips { listOf("Upcoming", "Overdue", "Paid").forEachIndexed { i, s -> Choice(s, tab == i) { tab = i } } } }
             if (view.recurring.isEmpty()) item { Note("Payments that repeat appear here after two or three months of statements.") }
             else if (shown.isEmpty()) item { Note("Nothing here.") }

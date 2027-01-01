@@ -105,10 +105,15 @@ class Reminders : BroadcastReceiver() {
         val today = LocalDate.now()
         val due = (0L..1L).flatMap { Insights.bills(view.recurring, view.coverage, YearMonth.from(today).plusMonths(it), today) }
             .filter { it.due == Due.UPCOMING && it.date == today.plusDays(2) }
-        if (due.isEmpty()) return
+            .filter { view.cardDues.isEmpty() || it.payee != Plan.CARD_BILL }
+        val cards = view.cardDues.filter { !it.paid && it.date == today.plusDays(2) }
+        if (due.isEmpty() && cards.isEmpty()) return
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel("bills", "Bill reminders", NotificationManager.IMPORTANCE_DEFAULT))
-        val text = if (prefs.lock) "Open the app to see it." else due.joinToString { "${it.payee} about ${rupees(it.amount)}" }
+        val held = view.accounts.sumOf { it.balance }
+        val lines = cards.map { "Card ··${it.digits}: ${rupees(it.amount)}" + if (view.accounts.isNotEmpty() && held < it.amount) ", balance only ${rupees(held)}" else "" } +
+            due.map { "${it.payee} about ${rupees(it.amount)}" }
+        val text = if (prefs.lock) "Open the app to see it." else lines.joinToString()
         manager.notify(1, Notification.Builder(context, "bills").setSmallIcon(R.drawable.ic_stat).setContentTitle("Bill due in 2 days")
             .setContentText(text).setContentIntent(openApp(context)).setAutoCancel(true).build())
     }

@@ -388,7 +388,7 @@ class MoneyTest {
     private fun cardLines(period: String, totals: String, vararg rows: String) =
         listOf("DUPLICATE Sample Rewards Credit Card Statement", "Credit Card No. 400000XXXXXX1111", "Billing Period $period", totals) + rows
 
-    private val spring = cardLines("2 Mar, 2025 - 1 Apr, 2025", "C500.00 C525.00 + C900.00 + C0.00 =",
+    private val spring = cardLines("2 Mar, 2025 - 1 Apr, 2025", "C500.00 C525.00 + C900.00 + C0.00 =", "C50.00 21 Apr, 2025",
         "04/03/2025| 09:10 ACME TICKETSPUNE C 200.00 l", "04/03/2025| 00:00 ACME TICKETSPUNE + C 25.00 l",
         "09/03/2025| 13:05 BLUE DINERPUNE + 5 C 150.00 l", "12/03/2025| 07:00 AUTOPAY THANK YOU (Ref# X1) + C 500.00 l",
         "31/03/2025| 20:45 EMI ABC*CHAIPOINTPune C 550.00 l")
@@ -402,6 +402,7 @@ class MoneyTest {
         org.junit.Assert.assertTrue(s.checked)
         org.junit.Assert.assertEquals(listOf("1111", "Sample Rewards", 875_00L), listOf(s.digits, s.card, s.due))
         org.junit.Assert.assertEquals("CHAIPOINT", s.rows.last().name)
+        org.junit.Assert.assertEquals(java.time.LocalDate.of(2025, 4, 21), s.dueOn)
         // Read on a phone, the total due sits on the same line.
         val joined = Cards.parse(spring.map { if (it.startsWith("C500.00 C525")) "$it C875.00" else it })
         org.junit.Assert.assertTrue(joined.checked && joined.due == 875_00L)
@@ -514,5 +515,19 @@ class MoneyTest {
         org.junit.Assert.assertEquals("Ravi Kumar", by.getValue("3")!!["person"])
         org.junit.Assert.assertEquals("a paid share stays apart from an unpaid one", "Ravi Kumar", by.getValue("4")!!["person"])
         org.junit.Assert.assertEquals(setOf("1", "2", "3", "4"), by.keys)
+    }
+
+    @Test fun freeUntilSalaryTakesAwayTheCardDueAndNeedsFreshData() {
+        fun day(m: Int, d: Int) = java.time.LocalDate.of(2025, m, d)
+        fun txn(id: String, date: java.time.LocalDate, paise: Long, what: String) = Record(Kind.TXN, id, 1, "d",
+            mapOf("account" to "HDFC:1", "date" to date.toEpochDay(), "narration" to what, "ref" to id, "amount" to paise, "balance" to 0L))
+        val items = Resolve.items("p", Snapshot(listOf(txn("s", day(3, 1), 80_000_00, "NEFT CR-X-ACME-SALARY"))))
+        val dues = listOf(CardDue("p/CARD:1", 5_000_00, day(3, 20), false), CardDue("p/CARD:2", 7_000_00, day(3, 20), true))
+        val cover = Coverage(listOf(Span("p/HDFC:1", day(3, 1), day(3, 10))))
+        val free = Plan.free(30_000_00, day(3, 10), day(3, 12), items, emptyList(), cover, dues)!!
+        org.junit.Assert.assertEquals(listOf(25_000_00L, 5_000_00L), listOf(free.amount, free.cards))
+        org.junit.Assert.assertEquals(day(4, 1), free.until)
+        org.junit.Assert.assertNull("week-old data", Plan.free(30_000_00, day(3, 10), day(3, 25), items, emptyList(), cover, dues))
+        org.junit.Assert.assertNull("no salary", Plan.free(30_000_00, day(3, 10), day(3, 12), emptyList(), emptyList(), cover, dues))
     }
 }

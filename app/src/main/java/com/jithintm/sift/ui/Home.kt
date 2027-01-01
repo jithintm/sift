@@ -79,6 +79,16 @@ fun HomeScreen(model: AppModel, add: () -> Unit) {
                 }
             }
             item { MonthCard(model) }
+            view.free(model.today())?.let { free -> item { FreeCard(free, model.today()) } }
+            view.cardDues.filter { !it.paid && !it.date.isBefore(model.today()) }.forEach { due ->
+                item {
+                    Box16(onClick = { model.open(Screen.Bills) }) {
+                        Pair2("Card ··${due.digits} bill · due ${shortDay(due.date)}", rupees(due.amount))
+                        val held = view.accounts.sumOf { it.balance }
+                        if (view.accounts.isNotEmpty() && held < due.amount) Note("Your last known balance is ${rupees(held)}.", bad)
+                    }
+                }
+            }
             view.coverage.due(model.today()).take(2).forEach { (key, from) ->
                 item { Note("To add next: ${statementName(view, key)}, from ${day(from)}.") }
             }
@@ -97,6 +107,18 @@ fun HomeScreen(model: AppModel, add: () -> Unit) {
                 TxnCard(model, item) { model.open(Screen.Detail(item.id, view.items.take(8).map { it.id })) }
             }
         }
+    }
+}
+
+@Composable
+private fun FreeCard(free: Free, today: java.time.LocalDate) {
+    val days = java.time.temporal.ChronoUnit.DAYS.between(today, free.until).coerceAtLeast(1)
+    Box16 {
+        Text("Free until salary, about ${shortDay(free.until)}", style = MaterialTheme.typography.labelLarge)
+        Text(rupees(free.amount), style = MaterialTheme.typography.headlineMedium, color = if (free.amount < 0) bad else MaterialTheme.colorScheme.onSurface)
+        if (free.amount > 0) Note("${rupees(free.amount / days)} a day for $days days")
+        Note("Balance as of ${shortDay(free.asOf)}, less ${rupees(free.bills)} of bills" +
+            (if (free.cards > 0) " and ${rupees(free.cards)} of card dues" else "") + ". Card spending not yet billed isn't counted.")
     }
 }
 

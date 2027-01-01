@@ -244,6 +244,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }, "Trip split")
 
+    fun setFixed(category: String, on: Boolean) = change(listOf(Change(home, Kind.FIXED, category, if (on) value(true) else null)), "Saved")
     fun mergePeople(from: String, into: String) = change(library.records.flatMap { (profile, records) ->
         SplitRules.merge(records.values, from, into).map { (kind, id, body) -> Change(profile, kind, id, body) }
     }, "Now one person")

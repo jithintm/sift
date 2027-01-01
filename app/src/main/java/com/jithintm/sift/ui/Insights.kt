@@ -166,6 +166,7 @@ fun BudgetsScreen(model: AppModel) {
     val view = model.view
     val month = model.month
     var editing by remember { mutableStateOf<String?>(null) }
+    var flexible by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val items = view.items.filter { it.month == month }
     val totals = Insights.totals(view.items, view.coverage, month)
     val outlook = Insights.outlook(view.items, view.coverage, view.recurring, view.budgets["Total"], model.today())?.takeIf { YearMonth.from(it.asOf) == month }
@@ -186,7 +187,9 @@ fun BudgetsScreen(model: AppModel) {
         Header("Budgets", model) { MonthStep(model) }
         LazyColumn(Modifier.fillMaxSize().swipeMonths(model), contentPadding = listPadding, verticalArrangement = listGap) {
             if (totals.cover != Cover.FULL) item { Note(if (totals.cover == Cover.NONE) "No statements for ${monthName(month)}." else "${monthName(month)} is only partly covered by statements.") }
-            item {
+            item { Chips { Choice("By category", !flexible) { flexible = false }; Choice("Flexible", flexible) { flexible = true } } }
+            if (flexible) flexibleBudget(model, month, names) { editing = "Total" }
+            if (!flexible) item {
                 Box16 {
                     Label("All spending")
                     if ("Total" in view.budgets) meter("Total", "This month")
@@ -199,8 +202,8 @@ fun BudgetsScreen(model: AppModel) {
                     }
                 }
             }
-            if (set.isNotEmpty()) item { Box16 { set.forEach { meter(it, view.custom[it]?.takeIf(String::isNotEmpty)?.let { p -> "$p / $it" } ?: it) } } }
-            item {
+            if (!flexible && set.isNotEmpty()) item { Box16 { set.forEach { meter(it, view.custom[it]?.takeIf(String::isNotEmpty)?.let { p -> "$p / $it" } ?: it) } } }
+            if (!flexible) item {
                 Box16 {
                     Label("Set a category limit")
                     unset.forEach { Option(it, { editing = it }, icon = knownIcon(it), trailing = "${rupees(used(it))} spent") }
@@ -235,6 +238,38 @@ private fun BudgetSheet(name: String, limit: Long?, rolls: Boolean, save: (Long?
                 Note("Added to next month, once statements cover the whole month.")
             }
             Flip(roll) { roll = it }
+        }
+    }
+}
+
+/** Fixed costs set aside, leaving one figure for everything else. */
+private fun androidx.compose.foundation.lazy.LazyListScope.flexibleBudget(model: AppModel, month: YearMonth, names: List<String>, setBudget: () -> Unit) {
+    val view = model.view
+    val budget = view.budgets["Total"]
+    if (budget == null) {
+        item { Box16 { Text("A flexible budget starts from a monthly budget."); FilledTonalButton(setBudget) { Text("Set a monthly budget") } } }
+        return
+    }
+    val flex = Plan.flex(budget, month, view.items, view.recurring, view.coverage, view.fixed)
+    item {
+        Box16 {
+            Label("Free to spend")
+            Text(rupees(flex.free), style = MaterialTheme.typography.headlineLarge, color = if (flex.free < 0) bad else MaterialTheme.colorScheme.onSurface)
+            Pair2("Monthly budget", rupees(flex.budget), onClick = setBudget)
+            Pair2("Fixed costs paid", rupees(flex.fixedPaid))
+            Pair2("Fixed costs still due", rupees(flex.fixedDue))
+            Pair2("Everything else spent", rupees(flex.spent))
+        }
+    }
+    item {
+        Box16 {
+            Label("Fixed costs")
+            Note("Repeating bills are always fixed. Add whole categories here.")
+            names.filter { it in view.fixed }.forEach { name ->
+                Row(verticalAlignment = Alignment.CenterVertically) { Text(name, Modifier.weight(1f)); Soft({ model.setFixed(name, false) }) { Text("Remove") } }
+            }
+            val others = names.filter { it !in view.fixed }
+            Pick("Add a category", others) { model.setFixed(others[it], true) }
         }
     }
 }
