@@ -59,6 +59,7 @@ object OpenTo {
     const val BALANCE = "balance"
     const val GOALS = "goals"
     const val WORTH = "worth"
+    const val LEAKS = "leaks"
 }
 
 /** Each target has its own [code]: PendingIntents that differ only in extras would otherwise be shared. */

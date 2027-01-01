@@ -114,6 +114,10 @@ fun DetailScreen(model: AppModel, screen: Screen.Detail) {
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) { Text("Expecting a refund"); Note(if (item.refunded > 0) "Money has come back for this" else "Listed under Money leaks until it comes") }
+                        Flip(item.awaiting) { model.expectRefund(item, it) }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) { Text("Outside budget"); Note("Still counts as spent") }
                         Flip(item.outside) { model.setOutside(listOf(item.id), it) }
                     }

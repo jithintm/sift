@@ -49,6 +49,8 @@ object Kind {
     const val WORTH = "worth"
     const val TRIP = "trip"
     const val NOT_BILL = "notbill"
+    /** A payment the user expects money back for. Not [REFUND], which links money that did come. */
+    const val AWAIT = "awaitRefund"
     /** The profile's own name, so that it travels with sync. */
     const val PROFILE = "profile"
 }

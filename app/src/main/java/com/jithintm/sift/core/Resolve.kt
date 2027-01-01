@@ -29,7 +29,7 @@ object Resolve {
             }, (auto.tags + s.tags[t.id].orEmpty()).distinct(),
                 note = s.notes[t.id].orEmpty(), outside = t.id in s.outside, trip = trips[s.tripOf[t.id]],
                 shares = shares[t.id].orEmpty(), refunded = refunded[t.id] ?: 0, covered = covered[t.id] ?: 0, refundOf = links[t.id],
-                reviewed = t.id in s.reviewed, skipped = t.id in s.skipped && chosen == null && payee !in s.rules, chosen = chosen != null || payee in s.rules)
+                reviewed = t.id in s.reviewed, awaiting = t.id in s.awaiting, skipped = t.id in s.skipped && chosen == null && payee !in s.rules, chosen = chosen != null || payee in s.rules)
         }
     }
 

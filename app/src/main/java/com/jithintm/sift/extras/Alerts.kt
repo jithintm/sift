@@ -37,7 +37,7 @@ fun doubleAlerts(context: Context, view: View, prefs: Prefs, today: LocalDate) {
         .setContentTitle(if (fresh.size == 1) "Possible double charge" else "${fresh.size} possible double charges")
         .setContentText(text.substringBefore('\n')).setStyle(Notification.BigTextStyle().bigText(text))
         .setVisibility(Notification.VISIBILITY_PRIVATE)
-        .setContentIntent(openApp(context, OpenTo.HOME, 40)).setAutoCancel(true).build())
+        .setContentIntent(openApp(context, OpenTo.LEAKS, 43)).setAutoCancel(true).build())
 }
 
 /** A repeating split has just added what friends owe: the time to send them the bill. */

@@ -151,6 +151,7 @@ class AppActivity : ComponentActivity() {
                 com.jithintm.sift.extras.OpenTo.BALANCE -> Screen.Balance
                 com.jithintm.sift.extras.OpenTo.GOALS -> Screen.Goals
                 com.jithintm.sift.extras.OpenTo.WORTH -> Screen.Worth
+                com.jithintm.sift.extras.OpenTo.LEAKS -> Screen.Leaks
                 else -> Screen.Home
             })
         }
@@ -239,6 +240,7 @@ fun Root(model: AppModel, applyWindowFlags: () -> Unit) {
                     Screen.Worth -> WorthScreen(model)
                     Screen.Balance -> BalanceScreen(model)
                     Screen.Categories -> CategoriesScreen(model)
+                    Screen.Leaks -> LeaksScreen(model)
                     is Screen.Subject -> SubjectScreen(model, screen.name, screen.place)
                 }
             }

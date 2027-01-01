@@ -49,6 +49,7 @@ sealed interface Screen {
     data object Balance : Screen
     data object Categories : Screen
     data class Subject(val name: String, val place: Boolean) : Screen
+    data object Leaks : Screen
 }
 
 class AppModel(app: Application) : AndroidViewModel(app) {
@@ -252,6 +253,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun setOutside(ids: Collection<String>, outside: Boolean) =
         each(ids, Kind.OUTSIDE, if (outside) "Moved outside budget" else "Back in budget") { value(outside) }
     fun setTrip(ids: Collection<String>, trip: String?) = each(ids, Kind.TRIP_OF, "Trip updated") { trip?.let(::value) }
+    fun expectRefund(item: Item, on: Boolean) = each(listOf(item.id), Kind.AWAIT, if (on) "Waiting for the refund" else "No longer waiting") { if (on) value(true) else null }
     fun linkRefund(credit: String, debit: String?) = each(listOf(credit), Kind.REFUND, "Refund updated") { debit?.let(::value) }
 
     fun rename(item: Item, name: String) {

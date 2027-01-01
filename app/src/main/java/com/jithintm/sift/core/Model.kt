@@ -61,6 +61,7 @@ class Snapshot(records: Collection<Record>) {
     val outside = of(Kind.OUTSIDE).filter { it.flag("v") }.map { it.id }.toSet()
     val tripOf = values(Kind.TRIP_OF)
     val refunds = values(Kind.REFUND)
+    val awaiting = of(Kind.AWAIT).map { it.id }.toSet()
     val shares = of(Kind.SHARE).map { Share(it.id, it.str("txn"), it.str("person"), it.long("amount"), it.flag("paid")) }
     val reviewed = of(Kind.REVIEWED).map { it.id }.toSet()
     /** Left unsorted on purpose, so no longer asked about. */
@@ -107,6 +108,8 @@ data class Item(
     /** For a refund, the payment it belongs to. */
     val refundOf: String? = null,
     val reviewed: Boolean = false,
+    /** The user expects money back for this payment. */
+    val awaiting: Boolean = false,
     val skipped: Boolean = false,
     val chosen: Boolean = false,
 ) {

@@ -56,6 +56,7 @@ fun InsightsScreen(model: AppModel) {
                 Chips {
                     Choice("Cash flow", true) {}
                     Pill({ model.open(Screen.Recap) }, { Text("Recap") })
+                    Pill({ model.open(Screen.Leaks) }, { Text("Leaks") })
                     Pill({ model.open(Screen.Budgets) }, { Text("Budgets") })
                     Pill({ model.open(Screen.Trips) }, { Text("Trips") })
                 }

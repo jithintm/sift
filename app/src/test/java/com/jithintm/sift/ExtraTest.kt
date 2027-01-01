@@ -57,3 +57,42 @@ class UpiTest {
         for (bad in listOf("", "0", "-5", "1.234", "abc", "999999999")) assertNull(bad, Upi.paise(bad))
     }
 }
+
+class LeaksTest {
+    private fun dated(id: String, months: Long, amount: Long, payee: String = "Cafe", category: String = "Food", narration: String = "UPI-X") =
+        paid(id, amount = amount, payee = payee, date = on.minusMonths(months), category = category, narration = narration)
+
+    @Test fun feesOfTheLastYearOnly() {
+        val fees = Leaks.fees(listOf(dated("a", 1, -118_00, "SMS charges", "Charges"), dated("b", 2, -118_00, "SMS charges", "Charges"),
+            dated("c", 14, -500_00, "Old fee", "Charges"), dated("d", 1, -99_00)), on)
+        assertEquals(listOf(Leaks.Fee("SMS charges", 236_00, 2)), fees)
+    }
+
+    @Test fun autopaysAreMandatesStillRunning() {
+        val gym = Recurring("Gym", "HDFC:1", 1000_00, 1000_00, Every.MONTH, on, listOf(on), false)
+        val old = Recurring("Old loan", "HDFC:1", 900_00, 900_00, Every.MONTH, on.minusMonths(8), listOf(on.minusMonths(8)), true)
+        val items = listOf(dated("a", 0, -1000_00, "Gym", narration = "ACH D- GYM"))
+        assertEquals(listOf("Gym"), Leaks.autopays(listOf(gym, old), items, on).map { it.payee })
+        assertTrue(Leaks.autopays(listOf(gym), listOf(dated("a", 0, -1000_00, "Gym")), on).isEmpty())
+    }
+
+    @Test fun aSubscriptionWhosePriceJustRose() {
+        val items = listOf(dated("a", 2, -119_00, "Music", narration = "UPI-AUTOPAY-MUSIC"), dated("b", 1, -119_00, "Music", narration = "UPI-AUTOPAY-MUSIC"),
+            dated("c", 0, -179_00, "Music", narration = "UPI-AUTOPAY-MUSIC"))
+        assertEquals(listOf(179_00L), Leaks.autopays(emptyList(), items, on).map { it.amount })
+        assertEquals(listOf(119_00L to 179_00L), Leaks.creep(emptyList(), items, on).map { it.before to it.now })
+        assertTrue("stopped", Leaks.autopays(emptyList(), items, on.plusMonths(6)).isEmpty())
+    }
+
+    @Test fun aPlaceThatGotDearer() {
+        val visits = (0L..2L).map { dated("n$it", it, -240_00) } + (3L..5L).map { dated("o$it", it, -200_00) }
+        assertEquals(listOf(Leaks.Creep("Cafe", 200_00, 240_00, null)), Leaks.creep(emptyList(), visits, on))
+        assertTrue("too few visits", Leaks.creep(emptyList(), visits.take(5), on).isEmpty())
+    }
+
+    @Test fun waitingForMoneyBackUntilItComes() {
+        val asked = paid("a").copy(awaiting = true)
+        assertEquals(listOf("a"), Leaks.waiting(listOf(asked, paid("b"))).map { it.id })
+        assertTrue(Leaks.waiting(listOf(asked.copy(refunded = 380_00))).isEmpty())
+    }
+}

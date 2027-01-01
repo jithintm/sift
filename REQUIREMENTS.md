@@ -70,7 +70,8 @@ Manual cash entry, salary-day month, PhonePe statements, SMS, bank linking, inve
 - Optional persistent notification, asked once. (done in 0.4.13)
 - Double charge warnings; a nudge to send the bill after a repeating split; a UPI QR code on the bill with
   any amount, designed dots and an optional photo (a Pro candidate, unlocked for now). (done in 0.4.13)
-- Still to do, approved: fees and charges, missing refunds, autopays, price creep; low balance warning, salary
+- Money leaks page: fees and charges, refunds being waited for, autopays, price creep. (done in 0.4.15)
+- Still to do, approved: low balance warning, salary
   day plan, loan payoff, emergency fund, what if; card dues, rewards, tax folder, rent receipts, freelancer
   mode; shared goals and budgets.
 - Email statement import, if built, is opt-in: off until the user turns it on.

@@ -30,6 +30,7 @@ Overlapping statements are fine: a payment already saved is not added again.
 - Calendar, date filters, search, cash flow, balance history and net worth.
 - A recap with your spending habits, biggest and repeating payments, and a page for each category and place.
 - Budgets (with rollover or one flexible number), alerts, double charge warnings, bill and card due reminders, an optional always-on summary notification, and savings goals.
+- A Money leaks page: double charges, refunds you are still waiting for, bank fees, autopays and what got dearer.
 - Splits (equally, by percent or by amount, also repeating) and loans, with who owes you what, sent as a paper-style bill image with a UPI payment link and a QR code you can style (dot shapes, colours or your own photo).
 - Trips or events with their own totals and settle-up.
 - Your own category groups, pictures and order, and a Home screen arranged the way you like.
