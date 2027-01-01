@@ -39,6 +39,7 @@ object Kind {
     const val ALIAS = "alias"
     const val CATEGORY = "category"
     const val BUDGET = "budget"
+    const val SPLIT_RULE = "splitRule"
     const val TRIP = "trip"
     const val NOT_BILL = "notbill"
     /** The profile's own name, so that it travels with sync. */

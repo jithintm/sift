@@ -130,6 +130,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun refresh() {
         profiles = library.profiles
         if (viewId != TOGETHER && profiles.none { it.id == viewId } || viewId == TOGETHER && profiles.size < 2) viewId = profiles.first().id
+        if (library.applySplitRules()) syncSoon()
         view = library.view(viewId)
         if (view.accounts.none { it.key == account }) account = null
         refreshOutside(getApplication())
@@ -222,14 +223,30 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         Change(item.profile, Kind.SHARE, UUID.randomUUID().toString(), shareBody(Share("", item.id, person, amount, false)))
     }, "Split saved")
     /** Replaces what is still owed on a payment. Shares already paid back stay as they are. */
-    fun setShares(item: Item, shares: List<Pair<String, Long>>) {
+    fun setShares(item: Item, shares: List<Pair<String, Long>>, repeat: SplitRule? = null) {
         val owing = item.shares.filter { !it.paid }.toMutableList()
         val changes = shares.map { (person, amount) ->
             val old = owing.firstOrNull { it.person.equals(person, true) }?.also { owing.remove(it) }
             Change(item.profile, Kind.SHARE, old?.id ?: UUID.randomUUID().toString(), shareBody(Share("", item.id, person, amount, false)))
         }
-        change(changes + owing.map { Change(item.profile, Kind.SHARE, it.id, null) }, "Split saved")
+        val rule = when {
+            repeat != null -> listOf(Change(item.profile, Kind.SPLIT_RULE, item.payee, repeat.body()))
+            item.payee in view.splitRules -> listOf(Change(item.profile, Kind.SPLIT_RULE, item.payee, null))
+            else -> emptyList()
+        }
+        change(changes + owing.map { Change(item.profile, Kind.SHARE, it.id, null) } + rule, "Split saved")
     }
+
+    /** Splits each payment that has no shares yet equally between you and [people]. */
+    fun splitAll(items: List<Item>, people: List<String>) = change(items.filter { it.shares.isEmpty() }.flatMap { item ->
+        Split.shares(item.spend, people, Split.Mode.EQUAL, emptyMap()).orEmpty().map { (person, amount) ->
+            Change(item.profile, Kind.SHARE, UUID.randomUUID().toString(), shareBody(Share("", item.id, person, amount, false)))
+        }
+    }, "Trip split")
+
+    fun mergePeople(from: String, into: String) = change(library.records.flatMap { (profile, records) ->
+        SplitRules.merge(records.values, from, into).map { (kind, id, body) -> Change(profile, kind, id, body) }
+    }, "Now one person")
     fun setPaid(share: Share, paid: Boolean) = change(listOfNotNull(shareChange(share, shareBody(share.copy(paid = paid)))), "Split updated")
     fun removeShare(share: Share) = change(listOfNotNull(shareChange(share, null)), "Share removed")
     fun repay(debt: Debt, amount: Long, credit: String? = null) {

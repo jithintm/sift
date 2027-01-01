@@ -23,6 +23,7 @@ class View(
     val custom: Map<String, String>,
     val notBills: Set<String>,
     val rolls: Map<String, Roll> = emptyMap(),
+    val splitRules: Map<String, SplitRule> = emptyMap(),
 ) {
     val categories: List<String> = Categories.builtIn + custom.keys.filter { it !in Categories.builtIn }.sorted()
     val recurring: List<Recurring> by lazy { Insights.recurring(items, coverage, notBills) }
@@ -60,7 +61,7 @@ class View(
             val budgets = own?.budgets.orEmpty()
             return View(items, Coverage(spans), accounts, budgets, snaps.values.flatMap { it.trips }.distinctBy { it.id },
                 merged { it.words }, merged { it.rules }, merged { it.aliases }, merged { it.categories },
-                snaps.values.flatMap { it.notBills }.toSet(), own?.rolls.orEmpty())
+                snaps.values.flatMap { it.notBills }.toSet(), own?.rolls.orEmpty(), merged { it.splitRules })
         }
     }
 }
@@ -96,6 +97,19 @@ class Library(private val db: Db, val device: String) {
     }
 
     /** Adds records that already carry their own times, as from an import or a backup. The newest wins. */
+    /** Adds the shares that repeating splits call for. True when there were any. */
+    fun applySplitRules(): Boolean {
+        var added = false
+        for (profile in profiles) {
+            val mine = records[profile.id] ?: continue
+            if (mine.values.none { it.kind == Kind.SPLIT_RULE && !it.deleted }) continue
+            val snap = Snapshot(mine.values)
+            val new = SplitRules.shares(Resolve.items(profile.id, snap, listOf(snap)), snap.splitRules, mine, device)
+            if (new.isNotEmpty()) { merge(profile.id, new); added = true }
+        }
+        return added
+    }
+
     fun merge(profile: String, incoming: List<Record>, fromCloud: Boolean = false) {
         val map = records.getOrPut(profile) { mutableMapOf() }
         val winners = incoming.filter { it.beats(map[it.key]) }

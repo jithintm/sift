@@ -24,6 +24,7 @@ fun OwesScreen(model: AppModel) {
     var paying by remember { mutableStateOf<Debt?>(null) }
     var choosing by remember { mutableStateOf(false) }
     var lent by remember { mutableStateOf<String?>(null) }
+    var merging by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize()) {
         Header("Owes me") { Soft("+ Loan", { choosing = true }) }
         LazyColumn(contentPadding = listPadding, verticalArrangement = listGap) {
@@ -56,7 +57,8 @@ fun OwesScreen(model: AppModel) {
                         if (debt.owed > 0) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Soft("Part payment", { paying = debt })
                             Soft("Paid everything", { model.repay(debt, debt.owed) })
-                            Soft("Remind", { context.startActivity(Intent.createChooser(reminderIntent(debt), null)) })
+                            if (debts.size > 1) Soft("Merge", { merging = debt.person })
+                            Soft("Remind", { context.startActivity(Intent.createChooser(reminderIntent(debt, model.prefs.upiId), null)) })
                         }
                     } else if (debt.owed > 0) Note("${debt.shares.count { !it.second.paid }} unpaid ›")
                 }
@@ -73,6 +75,11 @@ fun OwesScreen(model: AppModel) {
         Sheet("Which payment was the loan?", "Cancel", true, { choosing = false }, { choosing = false }) {
             Field(find, { find = it }, hint = "Name or amount", pill = true)
             payments.forEach { i -> TxnCard(model, i) { lent = i.id; choosing = false } }
+        }
+    }
+    merging?.let { from ->
+        Panel("$from is the same person as…", { merging = null }) {
+            debts.filter { it.person != from }.forEach { other -> Option(other.person, { model.mergePeople(from, other.person); merging = null }) }
         }
     }
     lent?.let { id -> LendSheet(model, listOf(id), { lent = null }) }

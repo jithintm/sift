@@ -76,6 +76,7 @@ class Snapshot(records: Collection<Record>) {
         fun day(n: String) = it.long(n).takeIf { v -> v != 0L }?.let(LocalDate::ofEpochDay)
         Trip(it.id, it.str("name"), day("from"), day("to"), it.long("budget"), it.flag("inBudget"))
     }
+    val splitRules = of(Kind.SPLIT_RULE).mapNotNull(SplitRule::of).associateBy { it.payee }
     val notBills = of(Kind.NOT_BILL).map { it.id }.toSet()
 
     /** The covered dates, keyed the same way as [Item.accountKey]. */

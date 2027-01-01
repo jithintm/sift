@@ -478,4 +478,41 @@ class MoneyTest {
         org.junit.Assert.assertEquals(listOf("me/HDFC:1" to day(3, 1), "me/CARD:2" to day(3, 5)), cover.due(day(4, 4)))
         org.junit.Assert.assertFalse("card not covered to the end of the month", cover.whole(java.time.YearMonth.of(2025, 2)))
     }
+
+    private fun payment(id: String, day: Int, paise: Long) = Record(Kind.TXN, id, 1, "d", mapOf("account" to "HDFC:1",
+        "date" to java.time.LocalDate.of(2025, 1, day).toEpochDay(), "narration" to "UPI-ROOM RENT-x@ybl", "ref" to id, "amount" to -paise, "balance" to 0L))
+
+    @Test fun aRepeatingSplitIsAppliedOnceToLaterPaymentsByBothPhones() {
+        val base = listOf(payment("a", 1, 900_00), payment("b", 2, 900_00)).associateBy { it.key }
+        val payee = Resolve.items("p", Snapshot(base.values)).first().payee
+        val rule = SplitRule(payee, Split.Mode.EQUAL, listOf("Ravi", "Anu"), emptyMap(), java.time.LocalDate.of(2025, 1, 1))
+        val all = base + Record(Kind.SPLIT_RULE, payee, 2, "d", rule.body()).let { it.key to it }
+        fun added(records: Map<String, Record>, phone: String) = Snapshot(records.values).let {
+            SplitRules.shares(Resolve.items("p", it), it.splitRules, records, phone)
+        }
+        val one = added(all, "one")
+        org.junit.Assert.assertEquals("only the payment after the rule, once for each person", listOf("b" to 300_00L, "b" to 300_00L), one.map { it.str("txn") to it.long("amount") })
+        org.junit.Assert.assertEquals(one.map { it.key }, added(all, "two").map { it.key })
+        val after = all + one.associateBy { it.key }
+        org.junit.Assert.assertEquals(0, added(after, "one").size)
+        // Removing both shares sticks.
+        val removed = after + one.associate { it.key to it.copy(deleted = true, updated = 99) }
+        org.junit.Assert.assertEquals(0, added(removed, "one").size)
+        // A share marked paid on one phone is not undone by the other making the same share.
+        val paid = one.first().copy(updated = 50, body = one.first().body + ("paid" to true))
+        org.junit.Assert.assertFalse(added(all, "two").first { it.key == paid.key }.beats(paid))
+    }
+
+    @Test fun mergingTwoNamesAddsTheirSharesTogether() {
+        fun share(id: String, txn: String, person: String, paise: Long, paid: Boolean = false) =
+            Record(Kind.SHARE, id, 1, "d", mapOf("txn" to txn, "person" to person, "amount" to paise, "paid" to paid))
+        val changes = SplitRules.merge(listOf(share("1", "t", "Ravi K", 100), share("2", "t", "Ravi Kumar", 200),
+            share("3", "u", "ravi k", 300), share("4", "v", "Ravi K", 50, paid = true), share("5", "v", "Ravi Kumar", 60)), "Ravi K", "Ravi Kumar")
+        val by = changes.associate { it.second to it.third }
+        org.junit.Assert.assertNull(by.getValue("1"))
+        org.junit.Assert.assertEquals(300L, by.getValue("2")!!["amount"])
+        org.junit.Assert.assertEquals("Ravi Kumar", by.getValue("3")!!["person"])
+        org.junit.Assert.assertEquals("a paid share stays apart from an unpaid one", "Ravi Kumar", by.getValue("4")!!["person"])
+        org.junit.Assert.assertEquals(setOf("1", "2", "3", "4"), by.keys)
+    }
 }

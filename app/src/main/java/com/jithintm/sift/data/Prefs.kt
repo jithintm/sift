@@ -41,6 +41,8 @@ class Prefs(context: Context) {
     var budgetAlerts: Boolean get() = p.getBoolean("budgetAlerts", true); set(v) = p.edit().putBoolean("budgetAlerts", v).apply()
     /** The budget warnings already given. */
     var alerted: Set<String> get() = p.getStringSet("alerted", emptySet())!!; set(v) = p.edit().putStringSet("alerted", v).apply()
+    /** Added to reminders so that a friend can pay straight away. */
+    var upiId: String get() = p.getString("upiId", "")!!; set(v) = p.edit().putString("upiId", v).apply()
     var remindBills: Boolean get() = p.getBoolean("remind", false); set(v) = p.edit().putBoolean("remind", v).apply()
     var rememberPasswords: Boolean get() = p.getBoolean("remember", true); set(v) = p.edit().putBoolean("remember", v).apply()
 

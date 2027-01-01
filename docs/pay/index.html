@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Pay by UPI</title>
+<style>
+  :root { --bg:#f3f5f4; --card:#fff; --ink:#111614; --soft:#56605c; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0f1311; --card:#1a201d; --ink:#eef3f0; --soft:#a3aea9; } }
+  body { margin:0; font:17px/1.5 system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width:380px; margin:48px auto; padding:28px 22px; background:var(--card); border-radius:24px; text-align:center; }
+  .amount { font-size:44px; font-weight:800; margin:4px 0; }
+  .id { font-weight:600; word-break:break-all; }
+  p { color:var(--soft); margin:8px 0; }
+  a.pay { display:block; margin:22px 0 8px; padding:16px; border-radius:14px; background:var(--ink); color:var(--bg); font-weight:700; text-decoration:none; }
+</style>
+<main>
+  <div id="ok" hidden>
+    <p>You were asked to pay</p>
+    <div class="amount" id="amount"></div>
+    <p>to the UPI ID</p>
+    <div class="id" id="id"></div>
+    <a class="pay" id="pay">Open a UPI app</a>
+    <p>Check that you know this ID before paying. Works on a phone with a UPI app.</p>
+  </div>
+  <p id="bad">This payment link is incomplete.</p>
+</main>
+<script>
+const q = new URLSearchParams(location.hash.slice(1));
+const id = q.get('pa') || '', amount = q.get('am') || '';
+if (/^[A-Za-z0-9._-]{2,}@[A-Za-z][A-Za-z0-9.-]+$/.test(id) && /^\d{1,7}(\.\d{1,2})?$/.test(amount)) {
+  document.getElementById('id').textContent = id;
+  document.getElementById('amount').textContent = '₹' + Number(amount).toLocaleString('en-IN');
+  document.getElementById('pay').href = 'upi://pay?pa=' + encodeURIComponent(id) + '&am=' + amount + '&cu=INR';
+  document.getElementById('ok').hidden = false;
+  document.getElementById('bad').hidden = true;
+}
+</script>
+</html>

@@ -97,6 +97,15 @@ fun SettingsScreen(model: AppModel, applyWindowFlags: () -> Unit) {
                 }
             }
             Box16 {
+                Label("Getting paid back")
+                var upi by remember { mutableStateOf(prefs.upiId) }
+                var editing by remember { mutableStateOf(false) }
+                Option("Your UPI ID", { editing = true }, sub = upi.ifEmpty { "Add it to put a payment link in reminders" })
+                if (editing) AskText("Your UPI ID", "name@bank, empty to remove", upi, allowEmpty = true,
+                    valid = { it.isEmpty() || Regex("[A-Za-z0-9._-]{2,}@[A-Za-z][A-Za-z0-9.-]+").matches(it) },
+                    save = { upi = it; prefs.upiId = it }) { editing = false }
+            }
+            Box16 {
                 Label("Your data")
                 Note(if (model.hub.profiles.isEmpty()) "Stored only on this phone. Uninstalling the app deletes it, so keep a backup."
                     else "Synced profiles also have an encrypted copy in the cloud. PDFs and passwords never leave this phone.")

@@ -85,6 +85,7 @@ fun DetailScreen(model: AppModel, screen: Screen.Detail) {
                     }
                 }
                 if (item.shares.isNotEmpty()) Pair2("Your share", rupees(item.spend, true))
+                if (item.payee in model.view.splitRules) Note("Payments to ${item.payee} are split automatically.")
                 Chips {
                     FilledTonalButton({ splitting = true }) { Text(if (item.shares.any { !it.paid }) "Change split" else "Split with people") }
                     FilledTonalButton({ lending = true }) { Text("Lent to a friend") }
@@ -126,7 +127,7 @@ fun DetailScreen(model: AppModel, screen: Screen.Detail) {
     if (tagging) AskText("Add a tag", "Tag", save = { model.addTag(listOf(item.id), it) }) { tagging = false }
     if (renaming) AskText("Name for ${item.payee}", "Name", item.payee, allowEmpty = true, save = { model.rename(item, it) }) { renaming = false }
     if (lending) LendSheet(model, listOf(item.id), { lending = false })
-    if (splitting) SplitDialog(item, model.people, { model.setShares(item, it) }) { splitting = false }
+    if (splitting) SplitDialog(item, model.people, model.view.splitRules[item.payee], { shares, repeat -> model.setShares(item, shares, repeat) }) { splitting = false }
     if (refunding) {
         val options = Insights.refundCandidates(item, model.view.items)
         Panel("Which payment came back?", { refunding = false }) {
@@ -139,7 +140,8 @@ fun DetailScreen(model: AppModel, screen: Screen.Detail) {
 /** Add people to a payment, sharing it equally or with a typed amount each. */
 /** Who shares a payment and how much each owes. Opening it again changes what is not yet paid back. */
 @Composable
-private fun SplitDialog(item: Item, known: List<String>, save: (List<Pair<String, Long>>) -> Unit, close: () -> Unit) {
+private fun SplitDialog(item: Item, known: List<String>, rule: SplitRule?, save: (List<Pair<String, Long>>, SplitRule?) -> Unit, close: () -> Unit) {
+    var repeats by remember { mutableStateOf(rule != null) }
     val owing = item.shares.filter { !it.paid }
     val total = -item.txn.amount
     val open = total - item.shares.filter { it.paid }.sumOf { it.amount }
@@ -151,7 +153,10 @@ private fun SplitDialog(item: Item, known: List<String>, save: (List<Pair<String
     // Someone added after the fields were filled starts with an equal part.
     val values = Split.start(open, people, mode) + typed
     val shares = Split.shares(open, people, mode, values)
-    Sheet(if (owing.isEmpty()) "Split ${rupees(total)}" else "Change split of ${rupees(total)}", "Save split", shares != null, { save(shares!!); close() }, close) {
+    Sheet(if (owing.isEmpty()) "Split ${rupees(total)}" else "Change split of ${rupees(total)}", "Save split", shares != null, {
+        save(shares!!, if (repeats) SplitRule(item.payee, mode, people, if (mode == Split.Mode.EQUAL) emptyMap() else values, rule?.since ?: item.txn.date) else null)
+        close()
+    }, close) {
         Field(names, { names = it }, label = "Names, separated by commas")
         // Suggestions are for the name being typed, the one after the last comma.
         val before = names.substringBeforeLast(',', "").split(",").map { it.trim() }.filter { it.isNotEmpty() }
@@ -186,13 +191,22 @@ private fun SplitDialog(item: Item, known: List<String>, save: (List<Pair<String
                 Text((if (mode == Split.Mode.EQUAL) "Each owes ${rupees(shares.first().second, true)} · " else "") +
                     "Your part ${rupees(mine, true)}" + if (mode == Split.Mode.PERCENT) " (${(mine * 100 + open / 2) / open}%)" else "")
             }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Repeat for ${item.payee}")
+                    Note("Later payments there are split the same way.")
+                }
+                Flip(repeats) { repeats = it }
+            }
         }
     }
 }
 
 /** Opens the share sheet; nothing is sent until the user picks an app and sends it. */
-fun reminderIntent(debt: Debt): Intent {
+fun reminderIntent(debt: Debt, upi: String = ""): Intent {
     val lines = debt.shares.filter { !it.second.paid }
         .joinToString("\n") { (item, share) -> "${rupees(share.amount, true)} ${if (item.category == Categories.LENT) "lent" else "for ${item.payee}"} on ${day(item.txn.date)}" }
-    return Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Hi ${debt.person}, you owe me ${rupees(debt.owed, true)}:\n$lines")
+    // The link opens a page that hands over to a UPI app; what follows "#" is never sent to a server.
+    val pay = if (upi.isEmpty()) "" else "\n\nPay to UPI ID: $upi\nOr open: https://jithintm.github.io/sift/pay/#pa=${android.net.Uri.encode(upi)}&am=${debt.owed / 100}.${(debt.owed % 100).toString().padStart(2, '0')}"
+    return Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Hi ${debt.person}, you owe me ${rupees(debt.owed, true)}:\n$lines$pay")
 }

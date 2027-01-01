@@ -63,6 +63,7 @@ fun TripScreen(model: AppModel, id: String) {
     var editing by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
+    var splitting by remember { mutableStateOf(false) }
     val items = model.view.items.filter { it.trip?.id == id }
     val suggestions = Insights.tripSuggestions(trip, model.view.items)
     val spent = items.sumOf { it.spend }
@@ -95,12 +96,18 @@ fun TripScreen(model: AppModel, id: String) {
                     Soft("Add all", { model.setTrip(suggestions.map { it.id }, id) })
                 }
             }
-            item { FilledTonalButton({ adding = true }) { Text("Add other payments") } }
+            item {
+                Chips {
+                    FilledTonalButton({ adding = true }) { Text("Add other payments") }
+                    if (items.any { it.shares.isEmpty() && it.spend > 0 }) FilledTonalButton({ splitting = true }) { Text("Split the trip") }
+                }
+            }
             items(items, key = { it.id }) { i -> TxnCard(model, i) { model.open(Screen.Detail(i.id, items.map { it.id })) } }
             item { Note("Cash spent shows only as the ATM withdrawal.") }
         }
     }
     if (editing) TripDialog(model, trip) { editing = false }
+    if (splitting) TripSplit(model, items.filter { it.shares.isEmpty() && it.spend > 0 }) { splitting = false }
     if (deleting) Ask("Delete ${trip.name}?", "The payments stay; only the trip is removed.", "Delete", { model.deleteTrip(id) }) { deleting = false }
     if (adding) {
         val options = model.view.items.filter { it.trip == null && it.spend > 0 }.take(200)
@@ -108,5 +115,21 @@ fun TripScreen(model: AppModel, id: String) {
             if (options.isEmpty()) Text("Every payment is already on a trip.")
             options.forEach { o -> Option(o.payee, { model.setTrip(listOf(o.id), id) }, sub = day(o.txn.date), trailing = "Add ${rupees(o.spend)}") }
         }
+    }
+}
+
+/** Splits everything on a trip at once, equally. */
+@Composable
+private fun TripSplit(model: AppModel, items: List<Item>, close: () -> Unit) {
+    var names by remember { mutableStateOf("") }
+    val known = model.people
+    val people = names.split(",").map { Names.canonical(known, it) }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
+    val each = items.sumOf { it.spend / (people.size + 1) }
+    Sheet("Split the trip", "Split ${items.size} payments", people.isNotEmpty(), { model.splitAll(items, people); close() }, close) {
+        Field(names, { names = it }, label = "Names, separated by commas")
+        val before = names.substringBeforeLast(',', "").split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        KnownPeople(known.filter { k -> before.none { it.equals(k, true) } }, names.substringAfterLast(',')) { names = (before + it).joinToString(", ") + ", " }
+        if (people.isNotEmpty()) Text("Each owes ${rupees(each, true)} · your part ${rupees(items.sumOf { it.spend } - each * people.size, true)}")
+        Note("Covers only what you paid, and leaves payments already split as they are. Send reminders from Owes me.")
     }
 }
