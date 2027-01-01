@@ -12,8 +12,10 @@ import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -77,11 +79,16 @@ fun FilesPanel(model: AppModel, browse: () -> Unit, close: () -> Unit) {
     val context = LocalContext.current
     val add = rememberFolderPicker(model)
     var files by remember { mutableStateOf<List<Pdf>?>(null) }
-    LaunchedEffect(model.folders) {
+    // Read again on coming back, so a statement just downloaded in the bank's app is there.
+    var visit by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) { visit++; onPauseOrDispose {} }
+    LaunchedEffect(model.folders, visit) {
         files = withContext(Dispatchers.IO) { model.folders.flatMap { context.pdfs(Uri.parse(it)) }.sortedByDescending { it.changed } }
     }
     Panel("Add a statement", close) {
         // Above the list, so a full folder doesn't bury them.
+        val reading = files == null
+        Option(if (reading) "Reading folders…" else "Refresh", { files = null; visit++ }, icon = Icons.Default.Refresh)
         Option("Browse all files", { close(); browse() }, icon = Icons.Default.FolderOpen)
         Option("Add another folder", add, icon = Icons.Default.CreateNewFolder)
         files?.let { found ->
