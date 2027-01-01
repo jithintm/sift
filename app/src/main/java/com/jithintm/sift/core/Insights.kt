@@ -11,6 +11,9 @@ enum class Every(val label: String, val days: Double, val slack: Double) {
     // The slack covers weekends and bank holidays pushing a debit back a few days.
     WEEK("week", 7.0, 3.0), FORTNIGHT("2 weeks", 14.0, 3.0), FOUR_WEEKS("28 days", 28.0, 1.2), MONTH("month", 30.44, 5.0), QUARTER("quarter", 91.3, 8.0), YEAR("year", 365.25, 15.0);
 
+    /** How many turns a year has, in whole numbers, so that twelve monthly payments add up exactly. */
+    val perYear: Int get() = when (this) { WEEK -> 52; FORTNIGHT -> 26; FOUR_WEEKS -> 13; MONTH -> 12; QUARTER -> 4; YEAR -> 1 }
+
     fun step(from: LocalDate, n: Long): LocalDate = when (this) {
         WEEK -> from.plusWeeks(n)
         FORTNIGHT -> from.plusWeeks(2 * n)

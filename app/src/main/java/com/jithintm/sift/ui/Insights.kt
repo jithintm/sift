@@ -98,11 +98,11 @@ fun InsightsScreen(model: AppModel) {
                     if (hasGroups) Chips { Choice("Categories", !byGroup) { byGroup = false }; Choice("Groups", byGroup) { byGroup = true } }
                     if (hasGroups && byGroup) groups.forEach { (group, list) ->
                         val sum = list.sumOf { it.second }
-                        Meter(group, rupees(sum), sum.toFloat() / groups.first().second.sumOf { it.second })
+                        Meter(group, rupees(sum), sum.toFloat() / groups.first().second.sumOf { it.second }) { model.open(Screen.Subject(group, false)) }
                         if (list.singleOrNull()?.first != group) Note(list.joinToString(" · ") { "${it.first} ${rupees(it.second)}" })
                     } else {
                         categories.take(if (everything) categories.size else 6).forEach { (name, v) ->
-                            Meter(name, rupees(v), v.toFloat() / categories.first().second) { model.search = name; model.tab(Screen.Spends) }
+                            Meter(name, rupees(v), v.toFloat() / categories.first().second) { model.open(Screen.Subject(name, false)) }
                         }
                         if (categories.size > 6) Soft(if (everything) "Show fewer" else "Show all ${categories.size}", { everything = !everything })
                     }
@@ -164,9 +164,37 @@ fun RecapScreen(model: AppModel) {
                     else Note(if (now.cover == Cover.PARTIAL) "This month is only partly covered, so it is not compared." else "The month before is not fully covered, so there is no comparison.")
                 }
             }
-            if (comparable && changes.isNotEmpty()) item { Box16 { Label("What changed"); changes.forEach { (c, d) -> Pair2(c, (if (d > 0) "▲ " else "▼ ") + rupees(abs(d)), if (d > 0) bad else inColor) } } }
+            if (comparable && changes.isNotEmpty()) item { Box16 { Label("What changed"); changes.forEach { (c, d) -> Pair2(c, (if (d > 0) "▲ " else "▼ ") + rupees(abs(d)), if (d > 0) bad else inColor) { model.open(Screen.Subject(c, false)) } } } }
             if (payees.isNotEmpty()) item {
-                Box16 { Label("Top places"); payees.forEach { (p, total, n) -> Pair2("$p · $n", rupees(total)) { model.search = p; model.tab(Screen.Spends) } } }
+                Box16 { Label("Top places"); payees.forEach { (p, total, n) -> Pair2("$p · $n", rupees(total)) { model.open(Screen.Subject(p, true)) } } }
+            }
+            item {
+                // Patterns need more than one month to show, so three are looked at.
+                val habits = Habits.of(model.items.filter { it.month > month.minusMonths(3) && it.month <= month })
+                val accounts = view.accounts.map { it.key }
+                val perDay = Habits.perDay(model.items, month) { day -> accounts.any { view.coverage.covered(it, day) } }
+                Box16 {
+                    Label("Your habits")
+                    perDay?.let { Pair2("Spent a day, on average", rupees(it)) }
+                    habits.busiest?.let {
+                        Note("You spend most on ${it.name.lowercase().replaceFirstChar(Char::uppercase)}s.")
+                        Columns(habits.weekdays, listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"), it.value - 1)
+                    }
+                    habits.time?.let { (part, share) -> Note("$share% of timed payments are $part.") }
+                    Note("Last three months, without rent and loan instalments.")
+                }
+            }
+            val biggest = items.filter { it.spend > 0 }.sortedByDescending { it.spend }.take(3)
+            if (biggest.isNotEmpty()) item {
+                Box16 { Label("Biggest payments"); biggest.forEach { i -> Pair2("${i.payee} · ${shortDay(i.txn.date)}", rupees(i.spend)) { model.open(Screen.Detail(i.id, biggest.map { it.id })) } } }
+            }
+            val repeats = view.recurring.map { it to it.amount * it.every.perYear }.sortedByDescending { it.second }
+            if (repeats.isNotEmpty()) item {
+                Box16 {
+                    Label("Repeating payments, a year")
+                    Text(rupees(repeats.sumOf { it.second }), style = MaterialTheme.typography.headlineMedium)
+                    repeats.take(5).forEach { (r, year) -> Pair2("${r.payee} · every ${r.every.label}", rupees(year)) { model.open(Screen.Subject(r.payee, true)) } }
+                }
             }
             if (dearer.isNotEmpty() || unusual.isNotEmpty()) item {
                 Box16 {

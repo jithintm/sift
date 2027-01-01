@@ -586,4 +586,15 @@ class MoneyTest {
     @Test fun aSavedOrderKeepsNewEntriesAtTheEnd() {
         org.junit.Assert.assertEquals(listOf("c", "a", "b"), arrange(listOf("c", "x", "c"), listOf("a", "b", "c")))
     }
+
+    @Test fun habitsLeaveOutRentAndNeedEnoughTimedPayments() {
+        fun item(id: String, day: Int, paise: Long, category: String, time: Int) =
+            Item("p", Txn(id, "a", java.time.LocalDate.of(2025, 9, day), "x", id, -paise, 0, 1, time = time), "x", category, emptyList())
+        val few = Habits.of(listOf(item("r", 1, 90_000, "Rent", -1), item("f", 6, 500, "Food", 20 * 60)))
+        org.junit.Assert.assertEquals(java.time.DayOfWeek.SATURDAY, few.busiest)
+        org.junit.Assert.assertNull(few.time)
+        val many = Habits.of((1..8).map { item("t$it", it, 100, "Food", 19 * 60) })
+        org.junit.Assert.assertEquals("in the evening" to 100, many.time)
+        org.junit.Assert.assertEquals(450L, Habits.perDay(listOf(item("a", 1, 900, "Food", -1)), java.time.YearMonth.of(2025, 9)) { it.dayOfMonth <= 2 })
+    }
 }

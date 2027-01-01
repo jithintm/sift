@@ -60,5 +60,5 @@ Manual cash entry, salary-day month, PhonePe statements, SMS, bank linking, inve
 ## Asked 2027-01-01, next
 - More colour themes, a choice of app icon, and a compact list view. (done in 0.4.3)
 - Deeper insights: what changed, category trend, top places, day and time patterns, biggest payments, yearly
-  cost of subscriptions, and a page of its own for each category and place.
+  cost of subscriptions, and a page of its own for each category and place. (done in 0.4.5)
 - Pick a folder for statements once and list only the PDFs in it (Android does not allow the Download folder itself).

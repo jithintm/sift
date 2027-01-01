@@ -46,6 +46,7 @@ sealed interface Screen {
     data object Worth : Screen
     data object Balance : Screen
     data object Categories : Screen
+    data class Subject(val name: String, val place: Boolean) : Screen
 }
 
 class AppModel(app: Application) : AndroidViewModel(app) {
