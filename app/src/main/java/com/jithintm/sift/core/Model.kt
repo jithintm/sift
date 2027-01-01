@@ -39,7 +39,7 @@ data class AccountInfo(val id: String, val name: String, val holder: String) {
 }
 
 /** The dates one uploaded statement covers. */
-data class Span(val account: String, val from: LocalDate, val to: LocalDate)
+data class Span(val account: String, val from: LocalDate, val to: LocalDate, /** For a card statement, what will be collected for it. */ val due: Long = 0)
 
 data class Trip(val id: String, val name: String, val from: LocalDate?, val to: LocalDate?, val budget: Long, val inBudget: Boolean)
 
@@ -53,7 +53,7 @@ class Snapshot(records: Collection<Record>) {
         Txn(it.id, it.str("account"), LocalDate.ofEpochDay(it.long("date")), it.str("narration"), it.str("ref"), it.long("amount"), it.long("balance"), it.long("seq").toInt(),
             if ("time" in it.body) it.long("time").toInt() else -1)
     }
-    val spans = of(Kind.STATEMENT).map { Span(it.str("account"), LocalDate.ofEpochDay(it.long("from")), LocalDate.ofEpochDay(it.long("to"))) }
+    val spans = of(Kind.STATEMENT).map { Span(it.str("account"), LocalDate.ofEpochDay(it.long("from")), LocalDate.ofEpochDay(it.long("to")), it.long("due")) }
     val accounts = of(Kind.ACCOUNT).associate { it.id to AccountInfo(it.id, it.str("name"), it.str("holder")) }
     val categoryOf = values(Kind.CATEGORY_OF)
     val notes = values(Kind.NOTE)

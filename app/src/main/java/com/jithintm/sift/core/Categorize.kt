@@ -17,13 +17,13 @@ object Categories {
 
     // Keywords of four letters or fewer must be a whole word; longer ones may sit inside a word.
     private val keywords: List<Pair<String, String>> = listOf(
-        "Food" to "swiggy zomato pizza burger domino kfc mcdonald subway cafe coffee restaurant bakery biryani food foods dhaba eatery juice chai tea dosa shawarma starbucks chaayos kitchen chinese cuisine cusine deli brownie kopitiam truffles gourmet canteen cafeteria bakers bakes sweets biriyani mess juices refreshment snacks icecream",
+        "Food" to "swiggy zomato pizza burger domino kfc mcdonald donalds subway cafe coffee restaurant bakery biryani food foods dhaba eatery juice chai tea dosa shawarma starbucks chaayos kitchen chinese cuisine cusine deli brownie kopitiam truffles gourmet canteen cafeteria bakers bakes sweets biriyani mess juices refreshment snacks icecream",
         "Groceries" to "bigbasket blinkit zepto instamart dmart supermarket grocery grocer kirana vegetable fruits milk dairy provision provisions hypermarket vegetables stores mart chicken fish meat",
         "Transport" to "uber ola olacabs rapido metro petrol fuel fuels filling hpcl iocl bpcl fastag parking auto toll bmtc ksrtc",
         "Travel" to "irctc railways redbus makemytrip goibibo indigo airindia vistara akasa oyo airbnb cleartrip ixigo",
         "Shopping" to "amazon flipkart myntra ajio meesho nykaa decathlon croma ikea lenskart reliancedigital trends uniqlo onitsuka hamleys timex fashions bazaar retail",
         "Bills" to "airtel jio bsnl vodafone recharge broadband electricity kseb bescom tneb msedcl water gas postpaid dth asianet atria sanchar",
-        "Entertainment" to "netflix spotify hotstar primevideo bookmyshow youtube sonyliv zee5 cinema pvr inox steam playstation",
+        "Entertainment" to "netflix spotify entertainment hotstar primevideo bookmyshow youtube sonyliv zee5 cinema pvr inox steam playstation",
         "Health" to "pharmacy pharma medical medicals medplus apollo hospital clinic diagnostic dental 1mg netmeds pharmeasy opticals",
         "Education" to "school college university udemy coursera tuition fees",
         "Rent" to "rent nobroker",

@@ -383,4 +383,73 @@ class MoneyTest {
         org.junit.Assert.assertEquals("Ravi Kumar", Names.canonical(known, " ravi  kumar "))
         org.junit.Assert.assertEquals("Ravi K", Names.canonical(known, "Ravi K"))
     }
+
+    // Every shop, date and amount here is made up.
+    private fun cardLines(period: String, totals: String, vararg rows: String) =
+        listOf("DUPLICATE Sample Rewards Credit Card Statement", "Credit Card No. 400000XXXXXX1111", "Billing Period $period", totals) + rows
+
+    private val spring = cardLines("2 Mar, 2025 - 1 Apr, 2025", "C500.00 C525.00 + C900.00 + C0.00 =",
+        "04/03/2025| 09:10 ACME TICKETSPUNE C 200.00 l", "04/03/2025| 00:00 ACME TICKETSPUNE + C 25.00 l",
+        "09/03/2025| 13:05 BLUE DINERPUNE + 5 C 150.00 l", "12/03/2025| 07:00 AUTOPAY THANK YOU (Ref# X1) + C 500.00 l",
+        "31/03/2025| 20:45 EMI ABC*CHAIPOINTPune C 550.00 l")
+
+    private fun payRow(id: String, day: java.time.LocalDate, paise: Long) = Record(Kind.TXN, id, 1, "d",
+        mapOf("account" to "GPAYCARD:0000", "date" to day.toEpochDay(), "narration" to "UPI-Shop-CARD-$id", "ref" to id, "amount" to -paise, "balance" to 0L))
+
+    @Test fun aCardStatementTakesOverGooglePayRowsAndSettlesItsBill() {
+        org.junit.Assert.assertTrue(Cards.matches(spring))
+        val s = Cards.parse(spring)
+        org.junit.Assert.assertTrue(s.checked)
+        org.junit.Assert.assertEquals(listOf("1111", "Sample Rewards", 875_00L), listOf(s.digits, s.card, s.due))
+        org.junit.Assert.assertEquals("CHAIPOINT", s.rows.last().name)
+        // Read on a phone, the total due sits on the same line.
+        val joined = Cards.parse(spring.map { if (it.startsWith("C500.00 C525")) "$it C875.00" else it })
+        org.junit.Assert.assertTrue(joined.checked && joined.due == 875_00L)
+        val pay = payRow("g", java.time.LocalDate.of(2025, 3, 9), 150_00)
+        val plan = Cards.plan(s, mapOf(pay.key to pay), "d", 2)
+        org.junit.Assert.assertEquals(listOf(3, 1, 1), listOf(plan.added, plan.claimed, plan.refunds))
+        val all = (listOf(pay) + plan.records).associateBy { it.key }
+        val again = Cards.plan(s, all, "d", 3)
+        org.junit.Assert.assertEquals(listOf(0, 0, 4), listOf(again.added, again.claimed, again.duplicates))
+        val bill = Record(Kind.TXN, "b", 1, "d", mapOf("account" to "HDFC:2222", "date" to java.time.LocalDate.of(2025, 4, 20).toEpochDay(),
+            "narration" to "CC 000400000XXXXXX1111 AUTOPAY SI-TAD", "ref" to "", "amount" to -875_00L, "balance" to 0L))
+        val items = Resolve.items("p", Snapshot(all.values + bill))
+        org.junit.Assert.assertEquals(0L, items.first { it.id == "b" }.spend)
+        org.junit.Assert.assertEquals(200_00L - 25_00L + 150_00L + 550_00L, items.sumOf { it.spend })
+    }
+
+    @Test fun theSameSumDaysApartIsTwoPayments() {
+        val first = Cards.plan(Cards.parse(spring), emptyMap(), "d", 1).records.associateBy { it.key }
+        // The next statement has another 550, two days after the last one of this statement.
+        val next = Cards.parse(cardLines("2 Apr, 2025 - 1 May, 2025", "C875.00 C875.00 + C550.00 + C0.00 =",
+            "02/04/2025| 20:45 ABC*CHAIPOINTPune C 550.00 l"))
+        org.junit.Assert.assertEquals(1, Cards.plan(next, first, "d", 2).added)
+    }
+
+    @Test fun googlePayAndCardStatementsWorkInEitherOrder() {
+        val day = java.time.LocalDate.of(2025, 3, 9)
+        fun row(ref: String, on: java.time.LocalDate) = GPayRow(on, "Blue Diner", -150_00, ref, "Sample Credit Card 1111")
+        fun statement(vararg rows: GPayRow) = GPayStatement(day, day.plusDays(5), rows.toList())
+        val card = Cards.plan(Cards.parse(spring), emptyMap(), "d", 1).records.associateBy { it.key }
+        // Card first: the payment is there already, a second one two days later is not.
+        val pay = GPay.plan(statement(row("r1", day), row("r2", day.plusDays(2))), card, "d", 2)
+        org.junit.Assert.assertEquals(listOf(1, 1), listOf(pay.added, pay.duplicates))
+        // Google Pay first, claimed by the card, then a longer Google Pay statement.
+        val early = GPay.plan(statement(row("r1", day)), emptyMap(), "d", 1).records.associateBy { it.key }
+        val claimed = early + Cards.plan(Cards.parse(spring), early, "d", 2).records.associateBy { it.key }
+        val longer = GPay.plan(statement(row("r1", day), row("r2", day.plusDays(2))), claimed, "d", 3)
+        org.junit.Assert.assertEquals(listOf(1, 1), listOf(longer.added, longer.duplicates))
+    }
+
+    @Test fun aSplitByPercentOrAmountNeverExceedsThePayment() {
+        val two = listOf("A", "B")
+        org.junit.Assert.assertEquals(listOf("A" to 333_33L, "B" to 333_33L), Split.shares(1_000_00, two, Split.Mode.EQUAL, emptyMap()))
+        org.junit.Assert.assertEquals(listOf("A" to 500_00L, "B" to 200_00L), Split.shares(1_000_00, two, Split.Mode.PERCENT, mapOf("A" to "50", "B" to "20")))
+        org.junit.Assert.assertEquals(101L, Split.shares(101, two, Split.Mode.PERCENT, mapOf("A" to "50", "B" to "50"))!!.sumOf { it.second })
+        org.junit.Assert.assertNull(Split.shares(1_000_00, two, Split.Mode.PERCENT, mapOf("A" to "60", "B" to "41")))
+        org.junit.Assert.assertNull(Split.shares(1_000_00, two, Split.Mode.AMOUNT, mapOf("A" to "900", "B" to "101")))
+        org.junit.Assert.assertNull(Split.shares(1_000_00, two, Split.Mode.AMOUNT, mapOf("A" to "900")))
+        org.junit.Assert.assertEquals(mapOf("A" to "33.33", "B" to "33.33"), Split.start(100_00, two, Split.Mode.AMOUNT))
+        org.junit.Assert.assertEquals(listOf("33", "50", "16.66"), listOf(330_00L, 500_00L, 166_69L).map { Split.percent(it, 1_000_00) })
+    }
 }

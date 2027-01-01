@@ -28,7 +28,7 @@ class Coverage(spans: List<Span>) {
         val last = m.atEndOfMonth()
         var any = false
         var all = byAccount.isNotEmpty()
-        for (ranges in byAccount.filterKeys { !it.contains("${GPay.WALLET}:") }.values.also { all = all && it.isNotEmpty() }) {
+        for (ranges in byAccount.filterKeys { !it.contains("${GPay.WALLET}:") && !it.contains("/${Cards.PREFIX}") }.values.also { all = all && it.isNotEmpty() }) {
             if (ranges.any { !it.first.isAfter(last) && !it.second.isBefore(first) }) any = true
             if (ranges.none { !it.first.isAfter(first) && !it.second.isBefore(last) }) all = false
         }

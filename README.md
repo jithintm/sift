@@ -14,8 +14,9 @@ you add a statement, Sift does the rest on your phone.</p>
 <p align="center"><sub>Screenshots show made-up data.</sub></p>
 
 - Savings statements from HDFC, SBI, IDFC FIRST and Federal (HDFC is the one checked against a real statement).
+- HDFC credit card statements, with refunds matched and the bill payment not counted twice.
 - Google Pay statements, for the UPI Lite and card payments no bank lists one by one.
-- Categories, budgets, repeating bills, trips, splits and loans.
+- Categories, budgets, repeating bills, trips, splits (equally, by percent or by amount) and loans.
 - Optional end-to-end encrypted sync across your phones, and profiles shared with a partner.
 
 Install the APK from [Releases](https://github.com/jithintm/sift/releases/latest). Later versions are

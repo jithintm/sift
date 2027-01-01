@@ -15,7 +15,7 @@ object Resolve {
         val links = all.fold(emptyMap<String, String>()) { m, x -> m + x.refunds }.filter { (credit, debit) -> credit in amounts && debit in amounts }
         val refunded = links.entries.groupBy({ it.value }, { amounts.getValue(it.key) }).mapValues { it.value.sum() }
         val wallet = all.flatMap { it.spans }.filter { it.account.startsWith("${GPay.WALLET}:") }
-        val covered = GPay.covered(s.txns)
+        val covered = GPay.covered(s.txns, s.spans)
         return Ledger.ordered(s.txns).asReversed().map { t ->
             val payee = Categories.payee(t.narration, s.aliases)
             val auto = Categories.of(t, payee, s.rules, s.words)
@@ -24,7 +24,7 @@ object Resolve {
             Item(profile, t, payee, chosen ?: when {
                 moved -> Categories.SELF
                 // A card pays shops, so a name that reads like a person's is not a transfer.
-                t.account.startsWith("${GPay.CARD}:") && auto.category == Categories.TRANSFERS -> Categories.OTHER
+                (t.account.startsWith("${GPay.CARD}:") || t.account.startsWith(Cards.PREFIX)) && auto.category == Categories.TRANSFERS -> Categories.OTHER
                 else -> auto.category
             }, (auto.tags + s.tags[t.id].orEmpty()).distinct(),
                 note = s.notes[t.id].orEmpty(), outside = t.id in s.outside, trip = trips[s.tripOf[t.id]],

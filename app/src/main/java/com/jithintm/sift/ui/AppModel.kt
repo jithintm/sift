@@ -22,6 +22,7 @@ sealed interface ImportState {
     data class Password(val uri: Uri, val wrong: Boolean) : ImportState
     data class Preview(val statement: Statement, val profile: String, val bank: String, val digits: String) : ImportState
     data class Wallet(val statement: GPayStatement, val profile: String) : ImportState
+    data class Card(val statement: CardStatement, val profile: String) : ImportState
     data class Failed(val message: String) : ImportState
 }
 
@@ -215,6 +216,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun addShares(item: Item, shares: List<Pair<String, Long>>) = change(shares.map { (person, amount) ->
         Change(item.profile, Kind.SHARE, UUID.randomUUID().toString(), shareBody(Share("", item.id, person, amount, false)))
     }, "Split saved")
+    /** Replaces what is still owed on a payment. Shares already paid back stay as they are. */
+    fun setShares(item: Item, shares: List<Pair<String, Long>>) {
+        val owing = item.shares.filter { !it.paid }.toMutableList()
+        val changes = shares.map { (person, amount) ->
+            val old = owing.firstOrNull { it.person.equals(person, true) }?.also { owing.remove(it) }
+            Change(item.profile, Kind.SHARE, old?.id ?: UUID.randomUUID().toString(), shareBody(Share("", item.id, person, amount, false)))
+        }
+        change(changes + owing.map { Change(item.profile, Kind.SHARE, it.id, null) }, "Split saved")
+    }
     fun setPaid(share: Share, paid: Boolean) = change(listOfNotNull(shareChange(share, shareBody(share.copy(paid = paid)))), "Split updated")
     fun removeShare(share: Share) = change(listOfNotNull(shareChange(share, null)), "Share removed")
     fun repay(debt: Debt, amount: Long, credit: String? = null) {
@@ -270,6 +280,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                     }
                     val lines = GPay.lines(pages)
                     if (GPay.matches(lines)) return@withContext ImportState.Wallet(GPay.parse(lines), if (together) profiles.first().id else viewId)
+                    if (Cards.matches(lines)) {
+                        val card = Cards.parse(lines)
+                        prefs.remember(used)
+                        val key = "${Kind.ACCOUNT}/${Cards.PREFIX}${card.digits}"
+                        val owner = profiles.firstOrNull { key in library.records[it.id].orEmpty() }
+                        return@withContext ImportState.Card(card, if (together) (owner ?: profiles.first()).id else viewId)
+                    }
                     val statement = Parser.parse(pages)
                     prefs.remember(used)
                     // Offer the profile that already has this account, else the one in view.
@@ -293,6 +310,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun plan(p: ImportState.Wallet) = GPay.plan(p.statement, library.records[p.profile].orEmpty(), prefs.device, System.currentTimeMillis())
 
     fun confirm(p: ImportState.Wallet) = save(p.profile, plan(p).records)
+    fun plan(p: ImportState.Card) = Cards.plan(p.statement, library.records[p.profile].orEmpty(), prefs.device, System.currentTimeMillis())
+    fun confirm(p: ImportState.Card) = save(p.profile, plan(p).records)
 
     fun confirm(p: ImportState.Preview) = save(p.profile, plan(p).records)
 

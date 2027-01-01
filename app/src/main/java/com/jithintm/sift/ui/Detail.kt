@@ -1,5 +1,7 @@
 package com.jithintm.sift.ui
 
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import android.content.Intent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -57,7 +59,7 @@ fun DetailScreen(model: AppModel, screen: Screen.Detail) {
                 }
             }
             Box16 {
-                Pair2(if (t.amount > 0) "Received in" else "Paid from", model.view.accounts.firstOrNull { it.key == item.accountKey }?.label ?: when (t.account.substringBefore(':')) { GPay.WALLET -> "UPI Lite"; GPay.CARD -> "Card, via Google Pay"; else -> t.account })
+                Pair2(if (t.amount > 0) "Received in" else "Paid from", model.view.accounts.firstOrNull { it.key == item.accountKey }?.label ?: when (t.account.substringBefore(':')) { GPay.WALLET -> "UPI Lite"; GPay.CARD -> "Card, via Google Pay"; "CARD" -> "Card ··${t.account.substringAfter(':')}"; else -> t.account })
                 Pair2("On", day(t.date) + if (t.time >= 0) ", ${clockTime(t.time)}" else "")
                 // Google Pay gives no balance.
                 if (!GPay.own(t.account)) Pair2("Balance after", rupees(t.balance, true))
@@ -84,7 +86,7 @@ fun DetailScreen(model: AppModel, screen: Screen.Detail) {
                 }
                 if (item.shares.isNotEmpty()) Pair2("Your share", rupees(item.spend, true))
                 Chips {
-                    FilledTonalButton({ splitting = true }) { Text("Split with people") }
+                    FilledTonalButton({ splitting = true }) { Text(if (item.shares.any { !it.paid }) "Change split" else "Split with people") }
                     FilledTonalButton({ lending = true }) { Text("Lent to a friend") }
                 }
             }
@@ -124,7 +126,7 @@ fun DetailScreen(model: AppModel, screen: Screen.Detail) {
     if (tagging) AskText("Add a tag", "Tag", save = { model.addTag(listOf(item.id), it) }) { tagging = false }
     if (renaming) AskText("Name for ${item.payee}", "Name", item.payee, allowEmpty = true, save = { model.rename(item, it) }) { renaming = false }
     if (lending) LendSheet(model, listOf(item.id), { lending = false })
-    if (splitting) SplitDialog(item, model.people, { model.addShares(item, it) }) { splitting = false }
+    if (splitting) SplitDialog(item, model.people, { model.setShares(item, it) }) { splitting = false }
     if (refunding) {
         val options = Insights.refundCandidates(item, model.view.items)
         Panel("Which payment came back?", { refunding = false }) {
@@ -135,22 +137,56 @@ fun DetailScreen(model: AppModel, screen: Screen.Detail) {
 }
 
 /** Add people to a payment, sharing it equally or with a typed amount each. */
+/** Who shares a payment and how much each owes. Opening it again changes what is not yet paid back. */
 @Composable
 private fun SplitDialog(item: Item, known: List<String>, save: (List<Pair<String, Long>>) -> Unit, close: () -> Unit) {
-    var names by remember { mutableStateOf("") }
-    var amount by remember { mutableStateOf("") }
+    val owing = item.shares.filter { !it.paid }
     val total = -item.txn.amount
-    val taken = item.shares.sumOf { it.amount }
+    val open = total - item.shares.filter { it.paid }.sumOf { it.amount }
+    fun plain(paise: Long) = "${paise / 100}" + if (paise % 100 != 0L) ".${(paise % 100).toString().padStart(2, '0')}" else ""
+    var names by remember { mutableStateOf(owing.joinToString("") { "${it.person}, " }) }
+    var mode by remember { mutableStateOf(if (owing.isEmpty()) Split.Mode.EQUAL else Split.Mode.AMOUNT) }
+    var typed by remember { mutableStateOf(owing.associate { it.person to plain(it.amount) }) }
     val people = names.split(",").map { Names.canonical(known, it) }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
-    val each = if (amount.isBlank()) { if (people.isEmpty()) 0 else (total - taken) / (people.size + 1) } else parseMoney(amount) ?: 0
-    val fits = people.isNotEmpty() && each > 0 && taken + each * people.size <= total
-    Sheet("Split ${rupees(total)}", "Save split", fits, { save(people.map { it to each }); close() }, close) {
+    // Someone added after the fields were filled starts with an equal part.
+    val values = Split.start(open, people, mode) + typed
+    val shares = Split.shares(open, people, mode, values)
+    Sheet(if (owing.isEmpty()) "Split ${rupees(total)}" else "Change split of ${rupees(total)}", "Save split", shares != null, { save(shares!!); close() }, close) {
         Field(names, { names = it }, label = "Names, separated by commas")
         // Suggestions are for the name being typed, the one after the last comma.
         val before = names.substringBeforeLast(',', "").split(",").map { it.trim() }.filter { it.isNotEmpty() }
         KnownPeople(known.filter { k -> before.none { it.equals(k, true) } }, names.substringAfterLast(',')) { names = (before + it).joinToString(", ") + ", " }
-        Field(amount, { amount = it }, label = "Amount each", hint = "Empty = equal, with you")
-        if (people.isNotEmpty()) Text(if (fits) "Each owes ${rupees(each, true)}" else "That is more than the payment.", color = if (fits) MaterialTheme.colorScheme.onSurface else bad)
+        if (people.isNotEmpty()) {
+            Chips {
+                listOf(Split.Mode.EQUAL to "Equally", Split.Mode.PERCENT to "By percent", Split.Mode.AMOUNT to "By amount").forEach { (m, label) ->
+                    Choice(label, mode == m) {
+                        if (mode != m) {
+                            // What is on screen carries over into the new way of typing it.
+                            typed = shares.orEmpty().associate { (person, amount) ->
+                                person to if (m == Split.Mode.PERCENT) Split.percent(amount, open) else plain(amount)
+                            }
+                            mode = m
+                        }
+                    }
+                }
+            }
+            if (mode != Split.Mode.EQUAL) people.forEach { person ->
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(person, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        if (mode == Split.Mode.PERCENT) shares?.firstOrNull { it.first == person }?.let { Note(rupees(it.second, true)) }
+                    }
+                    Field(values[person].orEmpty(), { typed = typed + (person to it) }, Modifier.width(132.dp),
+                        label = if (mode == Split.Mode.PERCENT) "%" else "₹", keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                }
+            }
+            if (shares == null) Text(if (mode == Split.Mode.PERCENT) "The percentages must be above 0 and add up to 100 or less." else "That is more than the payment, or an amount is missing.", color = bad)
+            else {
+                val mine = open - shares.sumOf { it.second }
+                Text((if (mode == Split.Mode.EQUAL) "Each owes ${rupees(shares.first().second, true)} · " else "") +
+                    "Your part ${rupees(mine, true)}" + if (mode == Split.Mode.PERCENT) " (${(mine * 100 + open / 2) / open}%)" else "")
+            }
+        }
     }
 }
 

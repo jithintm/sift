@@ -40,7 +40,7 @@ fun Welcome(model: AppModel, add: () -> Unit) {
             OnHero {
                 Image(painterResource(R.drawable.ic_fore), null, Modifier.size(84.dp).clip(RoundedCornerShape(20.dp)).background(Ink))
                 Text("Your statement,\nsorted.", color = Ink, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.ExtraBold)
-                Text("Add a savings statement PDF from HDFC, SBI, IDFC FIRST or Federal, then your Google Pay statement for UPI Lite.", color = Ink, style = MaterialTheme.typography.bodyLarge)
+                Text("Add a savings statement PDF from HDFC, SBI, IDFC FIRST or Federal, then your HDFC card and Google Pay statements.", color = Ink, style = MaterialTheme.typography.bodyLarge)
             }
             Point(Icons.Default.Category, "Sorted for you", "Payments get names and categories")
             Point(Icons.Default.DoneAll, "No double counting", "Upload overlapping months any time")

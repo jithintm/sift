@@ -162,6 +162,7 @@ fun Root(model: AppModel, applyWindowFlags: () -> Unit) {
     val preview = model.importing as? ImportState.Preview
     if (preview != null) { PreviewScreen(model, preview); return }
     (model.importing as? ImportState.Wallet)?.let { WalletPreview(model, it); return }
+    (model.importing as? ImportState.Card)?.let { CardPreview(model, it); return }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { model.read(it) } }
     val screen = model.stack.last()
     val snackbar = remember { SnackbarHostState() }

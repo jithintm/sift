@@ -35,7 +35,7 @@ object GPay {
     const val WALLET = "UPILITE"
     const val CARD = "GPAYCARD"
     /** Whether a payment came from Google Pay and not from a bank account's statement. */
-    fun own(account: String) = account.startsWith("$WALLET:") || account.startsWith("$CARD:")
+    fun own(account: String) = account.startsWith("$WALLET:") || account.startsWith("$CARD:") || account.startsWith(Cards.PREFIX)
     /** HDFC and others collect a card bill about this long after closing it. */
     private const val BILL_LAG = 18L
     /** A bill holds about a month of payments, so one older than this was settled some other way. */
@@ -43,20 +43,27 @@ object GPay {
 
     /**
      * How much of each card bill paid from a bank is for card payments already listed one by one, so
-     * that they are not counted twice. Bills cover the oldest payments first.
+     * that they are not counted twice. A bill for an uploaded card statement is all listed. Otherwise
+     * bills cover the oldest Google Pay card payments first.
      */
-    fun covered(txns: List<Txn>): Map<String, Long> {
+    fun covered(txns: List<Txn>, spans: List<Span> = emptyList()): Map<String, Long> {
         val paid = txns.filter { it.account.startsWith("$CARD:") && it.amount < 0 }.sortedBy { it.date }
-        if (paid.isEmpty()) return emptyMap()
+        val statements = spans.filter { it.account.startsWith(Cards.PREFIX) && it.due > 0 }
+        if (paid.isEmpty() && statements.isEmpty()) return emptyMap()
         val left = paid.map { -it.amount }.toLongArray()
         return txns.filter { it.amount < 0 && !own(it.account) && Categories.isCardBill(it.narration) }.sortedBy { it.date }.associate { bill ->
+            val named = Regex("""[Xx*]{4,}(\d{4})""").find(bill.narration)?.groupValues?.get(1)
+            val itemised = statements.any {
+                (named == null || it.account.endsWith(named)) && kotlin.math.abs(-bill.amount - it.due) <= 100 &&
+                    bill.date.isAfter(it.to) && !bill.date.isAfter(it.to.plusDays(40))
+            }
             var room = -bill.amount
-            for (i in paid.indices) {
+            if (!itemised) for (i in paid.indices) {
                 if (paid[i].date > bill.date.minusDays(BILL_LAG)) break
                 if (paid[i].date < bill.date.minusDays(BILL_REACH)) continue
                 val take = minOf(room, left[i]); left[i] -= take; room -= take
             }
-            bill.id to -bill.amount - room
+            bill.id to if (itemised) -bill.amount else -bill.amount - room
         }
     }
     private val months = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
@@ -124,6 +131,10 @@ object GPay {
         val banked = bankTxns
             .joinToString("|") { (it.str("narration") + "|" + it.str("ref")).replace(" ", "") }
         var timed = 0
+        fun id(r: GPayRow) = Importer.hash("${if (r.card) "card" else "lite"}|${r.ref.ifEmpty { "${r.date}|${r.amount}|${r.name}" }}")
+        // Card payments an uploaded card statement already has, other than ones this statement saved itself.
+        val mine = statement.rows.filter { it.card }.map(::id).toSet()
+        val onCard = existing.values.filter { it.kind == Kind.TXN && !it.deleted && it.str("account").startsWith(Cards.PREFIX) && it.id !in mine }.toMutableList()
         /** The same record with the time of day, when it had none. */
         fun withTime(record: Record, time: Int) {
             if (time < 0 || "time" in record.body) return
@@ -145,9 +156,14 @@ object GPay {
             val kind = if (r.card) "CARD" else "LITE"
             val account = "${if (r.card) CARD else WALLET}:${r.digits.ifEmpty { "0000" }}"
             (if (r.card) cards else wallets).add(account)
-            val id = Importer.hash("${kind.lowercase()}|${r.ref.ifEmpty { "${r.date}|${r.amount}|${r.name}" }}")
+            val id = id(r)
             val old = existing["${Kind.TXN}/$id"]
             if (old != null && !old.deleted) { duplicates++; withTime(old, r.time); continue }
+            if (r.card) {
+                fun apart(it: Record) = kotlin.math.abs(it.long("date") - r.date.toEpochDay())
+                val known = onCard.filter { it.long("amount") == r.amount && apart(it) <= 2 }.minByOrNull(::apart)
+                if (known != null) { onCard.remove(known); duplicates++; continue }
+            }
             added++
             if (r.card) card++
             if (r.amount < 0) out -= r.amount

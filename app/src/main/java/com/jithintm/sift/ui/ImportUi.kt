@@ -131,3 +131,45 @@ fun WalletPreview(model: AppModel, state: ImportState.Wallet) {
         }
     }
 }
+
+/** What a credit card statement adds. */
+@Composable
+fun CardPreview(model: AppModel, state: ImportState.Card) {
+    val s = state.statement
+    val plan = model.plan(state)
+    BackHandler { model.importing = null }
+    Column(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to washColor, 0.55f to MaterialTheme.colorScheme.background)).navigationBarsPadding()) {
+        Header("Card statement")
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(listPadding), listGap) {
+            OnHero {
+                Text("${s.card} ··${s.digits}", color = Ink, style = MaterialTheme.typography.labelLarge)
+                Text("${plan.added} new", color = Ink, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.ExtraBold)
+                Text("${day(s.from)} – ${day(s.to)}" + if (plan.duplicates > 0) "\n${plan.duplicates} already saved, skipped" else "", color = Ink)
+                Text(if (s.checked) "✓ Rows add up to the statement's totals" else "Rows don't add up to the statement's totals. Compare with the PDF.", color = Ink)
+            }
+            Box16 {
+                if (plan.claimed > 0) Pair2("Already added from Google Pay", "${plan.claimed}")
+                if (plan.refunds > 0) Pair2("Refunds linked to their purchase", "${plan.refunds}")
+                if (s.due > 0) Pair2("Bill for this statement", rupees(s.due))
+                Note("When your bank pays this bill it is not counted again.")
+                if (model.profiles.size > 1) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Add to", Modifier.weight(1f), color = soft)
+                    Pick(model.profiles.first { it.id == state.profile }.name, model.profiles.map { it.name }, title = "Profile") { model.importing = state.copy(profile = model.profiles[it].id) }
+                }
+            }
+            Label("On this statement")
+            s.rows.filter { !it.payment }.forEach { r ->
+                Box16 {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) { Text(Categories.payee("UPI-${r.name}-CARD"), fontWeight = FontWeight.SemiBold, maxLines = 1); Note("${shortDay(r.date)} · ${clockTime(r.time)}") }
+                        Text((if (r.amount > 0) "+" else "") + rupees(kotlin.math.abs(r.amount), true), style = MaterialTheme.typography.titleMedium, color = if (r.amount > 0) inColor else MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+            }
+        }
+        Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
+            Button({ model.confirm(state) }, Modifier.fillMaxWidth().height(56.dp)) { Text(if (plan.added > 0) "Add ${plan.added} payments" else "Save statement") }
+            Soft({ model.importing = null }, Modifier.fillMaxWidth().height(52.dp)) { Text("Cancel") }
+        }
+    }
+}
