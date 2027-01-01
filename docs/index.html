@@ -25,7 +25,8 @@
   .dl.beta { background:color-mix(in srgb, var(--ink) 6%, transparent); border-color:color-mix(in srgb, var(--ink) 16%, transparent); color:var(--ink); }
   .dl svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
   .dl[hidden] { display:none; }
-  .shots { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:18px; margin:40px 0; }
+  .shots { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:start; gap:18px; margin:40px 0; }
+  @media (max-width:640px) { .shots { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; } }
   figure img { width:100%; border-radius:28px; box-shadow:0 12px 32px #0002; display:block; }
   figcaption { color:var(--soft); font-size:14px; margin-top:10px; }
   ul { list-style:none; padding:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px; text-align:left; }
@@ -47,11 +48,13 @@
     <figure><img src="spends.png" alt="List of transactions with categories"><figcaption>Every payment, categorised</figcaption></figure>
     <figure><img src="calendar.png" alt="Calendar with spending per day"><figcaption>Day by day</figcaption></figure>
     <figure><img src="insights.png" alt="Cash flow by month"><figcaption>Where it went</figcaption></figure>
+    <figure><img src="recap.png" alt="Monthly recap with top places and biggest payments"><figcaption>The month in short</figcaption></figure>
+    <figure><img src="bill.png" alt="A bill image listing what a friend owes"><figcaption>Send a friend their bill</figcaption></figure>
   </div>
   <ul>
     <li><b>Statements, not permissions</b>HDFC, SBI, IDFC FIRST and Federal savings, plus HDFC credit cards and Google Pay (UPI Lite and card payments).</li>
     <li><b>Overlaps handled</b>Upload the same dates twice and nothing is counted twice.</li>
-    <li><b>Budgets, bills and splits</b>Repeating payments, trips, splits by amount or percent, and who owes you.</li>
+    <li><b>Budgets, bills and splits</b>Repeating payments, trips, splits by amount or percent, and a bill image to send whoever owes you.</li>
     <li><b>Private by default</b>PDFs and passwords never leave the phone. Sync is optional and end-to-end encrypted.</li>
   </ul>
   <footer><p>Screenshots show made-up data. <a href="https://github.com/jithintm/sift">Source on GitHub</a> · <a href="https://github.com/jithintm/sift/blob/main/PRIVACY.md">Privacy</a></p></footer>

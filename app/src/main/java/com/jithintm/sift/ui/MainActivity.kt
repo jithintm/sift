@@ -49,7 +49,9 @@ class AppActivity : ComponentActivity() {
         enableEdgeToEdge()
         applyWindowFlags()
         Reminders.schedule(this)
-        if (savedInstanceState == null) open(intent)
+        // Reopened from Recents, say after an update, Android hands back what first started the app. That was
+        // acted on then: doing it again would throw the file picker up out of nowhere.
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) open(intent)
         UpdateCheck.schedule(this)
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { model.keepSynced() } }
         setContent {
