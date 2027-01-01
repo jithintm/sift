@@ -98,7 +98,11 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "sift.
         .rawQuery("SELECT profile, kind, id, updated, author, deleted, body FROM records", null).use { c ->
             val out = mutableMapOf<String, MutableMap<String, Record>>()
             while (c.moveToNext()) {
-                val r = Record(c.getString(1), c.getString(2), c.getLong(3), c.getString(4), body(JSONObject(c.getString(6))), c.getInt(5) == 1)
+                // Parsing the JSON is the slow part, so a body already parsed is used again.
+                val text = c.getString(6)
+                val id = "${c.getString(0)}/${c.getString(1)}/${c.getString(2)}"
+                val kept = parsed[id]?.takeIf { it.first == text }?.second ?: body(JSONObject(text)).also { parsed[id] = text to it }
+                val r = Record(c.getString(1), c.getString(2), c.getLong(3), c.getString(4), kept, c.getInt(5) == 1)
                 out.getOrPut(c.getString(0)) { mutableMapOf() }[r.key] = r
             }
             out
@@ -122,6 +126,8 @@ class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "sift.
     }
 
     companion object {
+        private val parsed = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Map<String, Any>>>()
+
         fun body(o: JSONObject): Map<String, Any> = o.keys().asSequence().associateWith { key ->
             val v = o.get(key)
             if (v is JSONArray) List(v.length()) { v.getString(it) } else v

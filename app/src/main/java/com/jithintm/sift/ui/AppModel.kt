@@ -337,8 +337,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun read(uri: Uri, typed: String = "") {
         importing = ImportState.Reading
-        reading = getApplication<Application>().fileKey(uri)
         viewModelScope.launch {
+            reading = withContext(Dispatchers.IO) { getApplication<Application>().fileKey(uri) }
             importing = withContext(Dispatchers.Default) {
                 val app = getApplication<Application>()
                 try {

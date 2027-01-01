@@ -102,6 +102,25 @@ fun FilesPanel(model: AppModel, browse: () -> Unit, close: () -> Unit) {
     }
 }
 
+/** The newest file in the folders that hasn't been added and is newer than anything imported. */
+@Composable
+fun newInFolder(model: AppModel): Pdf? {
+    val context = LocalContext.current
+    val since = model.view.coverage.end ?: return null
+    var found by remember { mutableStateOf<Pdf?>(null) }
+    var visit by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) { visit++; onPauseOrDispose {} }
+    LaunchedEffect(model.folders, model.view, visit) {
+        found = withContext(Dispatchers.IO) {
+            val seen = model.prefs.seen
+            model.folders.flatMap { context.pdfs(Uri.parse(it)) }
+                .filter { fileKey(it.name, it.size) !in seen && Instant.ofEpochMilli(it.changed).atZone(ZoneId.systemDefault()).toLocalDate().isAfter(since) }
+                .maxByOrNull { it.changed }
+        }
+    }
+    return found
+}
+
 /** The folders, as shown in Settings. */
 @Composable
 fun FolderSettings(model: AppModel) {

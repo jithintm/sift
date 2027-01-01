@@ -1,5 +1,6 @@
 package com.jithintm.sift.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -7,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -66,13 +68,13 @@ fun Tiles(names: List<String>, chosen: String = "", pick: (String) -> Unit) = Co
  *  One payee at a time: a single tap sorts all their payments and moves on. */
 @Composable
 fun ReviewScreen(model: AppModel) {
-    var remember by remember { mutableStateOf(true) }
+    var remember by rememberSaveable { mutableStateOf(true) }
     var lending by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     // Taken out of a group by hand: each of these is then asked about on its own.
-    var apart by remember { mutableStateOf(setOf<String>()) }
-    var unticked by remember { mutableStateOf(setOf<String>()) }
-    var all by remember { mutableStateOf(false) }
+    var apart by rememberSaveable { mutableStateOf(setOf<String>()) }
+    var unticked by rememberSaveable { mutableStateOf(setOf<String>()) }
+    var all by rememberSaveable { mutableStateOf(false) }
     val groups = Insights.needsReview(model.view.items)
         .groupBy { Triple(it.profile, it.payee, if (it.id in apart) it.id else "") }.values.toList()
     // Repeating payees first, then the biggest sums.
@@ -117,7 +119,7 @@ fun ReviewScreen(model: AppModel) {
                 }
                 Text(rupees(ticked.sumOf { -it.txn.amount }), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
                 (if (all) group else group.take(3)).forEach { i ->
-                    Row(Modifier.height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().height(44.dp).clickable { model.open(Screen.Detail(i.id, group.map { it.id })) }, verticalAlignment = Alignment.CenterVertically) {
                         if (group.size > 1) Tick(i.id !in unticked, { on -> unticked = if (on) unticked - i.id else unticked + i.id }, "Include", onHero = true)
                         Text(day(i.txn.date), Modifier.weight(1f))
                         Text(rupees(-i.txn.amount, true), fontWeight = FontWeight.SemiBold)

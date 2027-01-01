@@ -23,6 +23,9 @@ object HomeCards {
         "worth" to "Net worth", "dues" to "Card bills due", "notices" to "Reminders and review", "latest" to "Latest payments",
     )
 
+    /** Shown only once someone changes Home; until then the balance, this month, reminders and latest show. */
+    val hiddenByDefault = setOf("accounts", "free", "goals", "worth", "dues")
+
     fun order(saved: List<String>) = arrange(saved, all.map { it.first })
 }
 

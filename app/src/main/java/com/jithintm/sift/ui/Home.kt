@@ -38,6 +38,14 @@ fun HomeScreen(model: AppModel, add: () -> Unit) {
     var renaming by remember { mutableStateOf<com.jithintm.sift.data.Account?>(null) }
     renaming?.let { a -> AskText("Name this account", "Name", a.info.name, allowEmpty = true, save = { model.renameAccount(a, it) }) { renaming = null } }
     val view = model.view
+    val today = model.today()
+    val newFile = newInFolder(model)
+    // Worked out once per change of the data, not on every redraw.
+    val dues = remember(view, today) { view.cardDues.filter { !it.paid && !it.date.isBefore(today) } }
+    val review = remember(view) { Insights.needsReview(view.items).size }
+    val free = remember(view, today) {
+        view.free(today)?.let { Plan.setAside(it, Plan.goalsDue(view.goals, view.items, view.goalOf, today)) }
+    }
     Column {
         Row(Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 68.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
@@ -66,29 +74,32 @@ fun HomeScreen(model: AppModel, add: () -> Unit) {
             HomeCards.order(model.homeOrder).filterNot { it in model.homeHidden }.forEach { card ->
                 when (card) {
                     "accounts" -> {
-                    if (view.accounts.size > 1) item {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(view.accounts, key = { it.key }) { a ->
-                                Box16(if (view.accounts.size == 1) Modifier.fillParentMaxWidth() else Modifier.width(220.dp), onClick = { model.account = a.key; model.tab(Screen.Spends) }) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Column(Modifier.weight(1f)) {
-                                            Note(a.label)
-                                            Text(rupees(a.balance), style = MaterialTheme.typography.titleLarge)
-                                            Note("as of ${day(a.asOf)}")
+                    if (view.accounts.size > 1) {
+                        item {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                items(view.accounts, key = { it.key }) { a ->
+                                    Box16(if (view.accounts.size == 1) Modifier.fillParentMaxWidth() else Modifier.width(220.dp), onClick = { model.account = a.key; model.tab(Screen.Spends) }) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Column(Modifier.weight(1f)) {
+                                                Note(a.label)
+                                                Text(rupees(a.balance), style = MaterialTheme.typography.titleLarge)
+                                                Note("as of ${day(a.asOf)}")
+                                            }
+                                            IconButton({ renaming = a }) { Icon(Icons.Default.Edit, "Rename", tint = soft) }
                                         }
-                                        IconButton({ renaming = a }) { Icon(Icons.Default.Edit, "Rename", tint = soft) }
                                     }
                                 }
                             }
                         }
+                        item { SeeAll { model.account = null; model.open(Screen.Balance) } }
                     }
                     }
                     "month" -> item { MonthCard(model) }
-                    "free" -> view.free(model.today())?.let { free -> item { FreeCard(free, model.today()) } }
+                    "free" -> free?.let { f -> item { FreeCard(f, today) } }
                     "goals" -> item { GoalsCard(model) }
                     "worth" -> item { WorthCard(model) }
                     "dues" -> {
-                    view.cardDues.filter { !it.paid && !it.date.isBefore(model.today()) }.forEach { due ->
+                    dues.forEach { due ->
                         item {
                             Box16(onClick = { model.open(Screen.Bills) }) {
                                 Pair2("Card ··${due.digits} bill · due ${shortDay(due.date)}", rupees(due.amount))
@@ -97,29 +108,26 @@ fun HomeScreen(model: AppModel, add: () -> Unit) {
                             }
                         }
                     }
+                    if (dues.isNotEmpty()) item { SeeAll { model.open(Screen.Bills) } }
                     }
                     "notices" -> {
-                    view.coverage.due(model.today()).take(2).forEach { (key, from) ->
-                        item { Note("To add next: ${statementName(view, key)}, from ${day(from)}.") }
+                    view.coverage.due(today).take(2).forEach { (key, from) ->
+                        item { Note("To add next: ${statementName(view, key)}, from ${day(from)}.", modifier = Modifier.combinedClickableOnce(add)) }
                     }
                     view.coverage.gaps().takeLast(2).forEach { gap ->
-                        item { Note("No statement for ${day(gap.from)} to ${day(gap.to)}. Add it any time.", bad) }
+                        item { Note("No statement for ${day(gap.from)} to ${day(gap.to)}. Add it any time.", bad, Modifier.combinedClickableOnce(add)) }
                     }
-                    val review = Insights.needsReview(view.items).size
+                    newFile?.let { f -> item { Box16(onClick = { model.read(f.uri) }) { Pair2("New in your folder: ${f.name}", "Add ›") } } }
                     if (review > 0) item { Pill({ model.open(Screen.Review) }) { Text("$review to review") } }
                     }
                     "latest" -> {
-                    item {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Latest", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                            Pill({ model.search = ""; model.tab(Screen.Spends) }) { Text("See all") }
-                        }
-                    }
+                    item { Text("Latest", style = MaterialTheme.typography.titleMedium) }
                     item {
                         val latest = view.items.take(8)
                         if (model.grid) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { latest.chunked(2).forEach { pair -> TxnTiles(pair) { item -> model.open(Screen.Detail(item.id, latest.map { it.id })) } } }
                         else TxnGroup(latest) { item -> TxnRow(model, item) { model.open(Screen.Detail(item.id, latest.map { it.id })) } }
                     }
+                    item { SeeAll { model.search = ""; model.tab(Screen.Spends) } }
                     }
                 }
             }
@@ -136,23 +144,23 @@ private fun FreeCard(free: Free, today: java.time.LocalDate) {
         Text("Free until salary, about ${shortDay(free.until)}", style = MaterialTheme.typography.labelLarge)
         Text(rupees(free.amount), style = MaterialTheme.typography.headlineMedium, color = if (free.amount < 0) bad else MaterialTheme.colorScheme.onSurface)
         if (free.amount > 0) Note("${rupees(free.amount / days)} a day for $days days")
-        Note("Balance as of ${shortDay(free.asOf)}, less ${rupees(free.bills)} of bills" +
-            (if (free.cards > 0) " and ${rupees(free.cards)} of card dues" else "") + ". Card spending not yet billed isn't counted.")
+        if (free.goals > 0) Note("${rupees(free.goals)} set aside for savings goals")
     }
 }
 
 @Composable
 private fun GoalsCard(model: AppModel) {
     val view = model.view
+    val payments = remember(view) { Goals.payments(view.goals, view.items, view.goalOf) }
     Box16(onClick = { model.open(Screen.Goals) }) {
         if (view.goals.isEmpty()) Pair2("Savings goals", "Add one ›")
         else {
             Label("Savings goals")
-            val payments = Goals.payments(view.goals, view.items, view.goalOf)
             view.goals.take(3).forEach { goal ->
                 val saved = Goals.saved(goal, payments[goal.id].orEmpty())
                 Meter(goal.name, "${rupees(saved)} of ${rupees(goal.target)}", saved.toFloat() / goal.target.coerceAtLeast(1), accent)
             }
+            SeeAll { model.open(Screen.Goals) }
         }
     }
 }
@@ -161,10 +169,13 @@ private fun GoalsCard(model: AppModel) {
 private fun WorthCard(model: AppModel) {
     val view = model.view
     val today = model.today()
-    val typed = NetWorth.on(view.worth, today).sumOf { if (it.loan) -it.value else it.value }
-    val cards = view.cardDues.filter { !it.paid && !it.date.isBefore(today) }.sumOf { it.amount }
+    val figure = remember(view, today) {
+        val typed = NetWorth.on(view.worth, today).sumOf { if (it.loan) -it.value else it.value }
+        val cards = view.cardDues.filter { !it.paid && !it.date.isBefore(today) }.sumOf { it.amount }
+        view.accounts.sumOf { it.balance } + typed - cards
+    }
     Box16(onClick = { model.open(Screen.Worth) }) {
-        Pair2("Net worth", if (view.worth.isEmpty()) "Add what you own and owe ›" else "${rupees(view.accounts.sumOf { it.balance } + typed - cards)} ›")
+        Pair2("Net worth", if (view.worth.isEmpty()) "Add what you own and owe ›" else "${rupees(figure)} ›")
     }
 }
 
@@ -184,7 +195,7 @@ private fun Balance(model: AppModel, add: () -> Unit, rename: (com.jithintm.sift
     val view = model.view
     Card(shape = MaterialTheme.shapes.extraLarge, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest)) {
         Column(Modifier.padding(6.dp)) {
-            Surface(onClick = { if (view.accounts.isNotEmpty()) { model.account = null; model.open(Screen.Balance) } },
+            Surface(onClick = { if (view.accounts.isNotEmpty()) { model.account = null; model.open(Screen.Balance) } else add() },
                 modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp), color = heroColor, contentColor = Ink) {
                 Column(Modifier.padding(vertical = 22.dp, horizontal = 16.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
                     Text("Total balance", style = MaterialTheme.typography.titleMedium)
@@ -197,34 +208,40 @@ private fun Balance(model: AppModel, add: () -> Unit, rename: (com.jithintm.sift
                     Sparkline(view)
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                Action(Icons.Default.Add, "Add PDF", Modifier.weight(1f), add)
-                Action(Icons.Default.PieChart, "Budgets", Modifier.weight(1f)) { model.open(Screen.Budgets) }
-                Action(Icons.Default.Luggage, "Trips", Modifier.weight(1f)) { model.open(Screen.Trips) }
+            Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp), Arrangement.SpaceEvenly) {
+                RoundAction(Icons.Default.Add, "Add PDF", add)
+                RoundAction(Icons.Default.PieChart, "Budgets") { model.open(Screen.Budgets) }
+                RoundAction(Icons.Default.Luggage, "Trips") { model.open(Screen.Trips) }
             }
         }
     }
 }
 
+/** A round button with its name under it. */
 @Composable
-private fun Action(icon: ImageVector, name: String, modifier: Modifier, onClick: () -> Unit) {
-    Surface(onClick = onClick, modifier = modifier, shape = MaterialTheme.shapes.medium, color = Color.Transparent) {
-        Column(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
-            Icon(icon, null)
-            Text(name, style = MaterialTheme.typography.labelLarge, color = soft)
-        }
+private fun RoundAction(icon: ImageVector, name: String, onClick: () -> Unit) {
+    Column(Modifier.width(104.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+        FilledTonalIconButton(onClick, Modifier.size(52.dp)) { Icon(icon, name) }
+        Text(name, style = MaterialTheme.typography.labelLarge, color = soft, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
+
+/** The link at the bottom of a card that has a fuller screen. */
+@Composable
+private fun SeeAll(onClick: () -> Unit) =
+    Text("See all ›", Modifier.combinedClickableOnce(onClick).padding(vertical = 4.dp), color = accent, style = MaterialTheme.typography.labelLarge)
 
 @Composable
 private fun MonthCard(model: AppModel) {
     val view = model.view
     if (view.coverage.end == null) return
+    val today = model.today()
     val month = model.latestMonth()
-    val totals = Insights.totals(view.items, view.coverage, month)
+    val totals = remember(view, month) { Insights.totals(view.items, view.coverage, month) }
     val limit = view.budgets["Total"]
-    val outlook = Insights.outlook(view.items, view.coverage, view.recurring, limit, model.today())
-        ?.takeIf { java.time.YearMonth.from(it.asOf) == month }
+    val outlook = remember(view, month, today) {
+        Insights.outlook(view.items, view.coverage, view.recurring, limit, today)?.takeIf { java.time.YearMonth.from(it.asOf) == month }
+    }
     Box16(onClick = { model.open(Screen.Budgets) }) {
         Text(monthName(month) + if (totals.cover == Cover.PARTIAL) " · so far" else "", style = MaterialTheme.typography.labelLarge)
         Row(verticalAlignment = Alignment.Bottom) {
@@ -232,11 +249,14 @@ private fun MonthCard(model: AppModel) {
             limit?.let { Note("budget ${rupees(it)}") }
         }
         if (limit != null) Bar(totals.budgeted.toFloat() / limit, if (totals.budgeted > limit) bad else MaterialTheme.colorScheme.secondary)
-        outlook?.let {
-            Note("Month-end forecast ${rupees(it.forecast)}")
-            Note(if (it.stale) "Based on statements up to ${day(it.asOf)}; upload a newer one for today's figure."
-            else it.safePerDay?.let { safe -> "Safe to spend ${rupees(safe)} a day · as of ${shortDay(it.asOf)}" } ?: "Set a budget to see what is safe to spend each day.",
-                if (it.stale) soft else MaterialTheme.colorScheme.secondary)
+        outlook?.let { o ->
+            Note("Month-end forecast ${rupees(o.forecast)}")
+            val safe = o.safePerDay
+            when {
+                o.stale -> Note("Last statement ${day(o.asOf)}")
+                safe != null -> Note("Safe to spend ${rupees(safe)} a day", MaterialTheme.colorScheme.secondary)
+                else -> Note("Set a budget for a daily figure")
+            }
         }
     }
 }

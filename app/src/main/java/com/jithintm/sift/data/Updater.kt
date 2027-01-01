@@ -123,9 +123,9 @@ class AppUpdater(private val context: Context, private val prefs: Prefs) {
         val r = release ?: return
         if (step is Step.Downloading || step == Step.Installing || !allowed()) return
         step = Step.Downloading(0f)
+        val file = File(context.cacheDir, "update.apk")
         try {
             withContext(Dispatchers.IO) {
-                val file = File(context.cacheDir, "update.apk")
                 val digest = MessageDigest.getInstance("SHA-256")
                 val c = open(r.url)
                 try {
@@ -157,7 +157,6 @@ class AppUpdater(private val context: Context, private val prefs: Prefs) {
                 check(r.sha256.isEmpty() || got == r.sha256) { "The download didn't match the published file." }
                 withContext(Dispatchers.Main) { step = Step.Installing }
                 hand(file)
-                file.delete()
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             step = Step.Idle
@@ -166,6 +165,11 @@ class AppUpdater(private val context: Context, private val prefs: Prefs) {
             step = Step.Failed("The download stopped. Check the connection and try again.")
         } catch (e: IllegalStateException) {
             step = Step.Failed(e.message ?: "The update couldn't be installed.")
+        } catch (e: Exception) {
+            step = Step.Failed("The update couldn't be installed. Try again later.")
+        } finally {
+            // hand() copies the APK into the installer's own session before committing, so the cache copy is no longer needed.
+            file.delete()
         }
     }
 

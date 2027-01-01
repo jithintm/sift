@@ -7,6 +7,8 @@ import android.os.Build
 import android.graphics.Paint
 import android.graphics.Canvas
 import android.graphics.Bitmap
+import android.graphics.RectF
+import android.graphics.Typeface
 import android.content.res.Configuration
 import android.app.AlarmManager
 import android.app.Notification
@@ -30,8 +32,9 @@ import com.jithintm.sift.data.*
 import com.jithintm.sift.ui.AppActivity
 import java.time.LocalDate
 import java.time.YearMonth
+import kotlin.math.roundToInt
 
-// What the app shows outside its own screens: the home screen widget and notifications.
+// What the app shows outside its own screens: the home screen widgets and notifications.
 
 private fun load(context: Context): Pair<Prefs, View> {
     val prefs = Prefs(context)
@@ -40,58 +43,151 @@ private fun load(context: Context): Pair<Prefs, View> {
     return prefs to library.view(id)
 }
 
-private fun openApp(context: Context) = PendingIntent.getActivity(context, 0, Intent(context, AppActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-
 const val ADD_STATEMENT = "com.jithintm.sift.ADD"
 
-private fun draw(context: Context, manager: AppWidgetManager, ids: IntArray) {
-    val (prefs, view) = load(context)
+/** The extra that names the screen a notification or widget opens: one of the [OpenTo] names. */
+const val OPEN_SCREEN = "com.jithintm.sift.SCREEN"
+
+object OpenTo {
+    const val HOME = "home"
+    const val BUDGETS = "budgets"
+    const val BILLS = "bills"
+    const val INSIGHTS = "insights"
+}
+
+/** Each target has its own [code]: PendingIntents that differ only in extras would otherwise be shared. */
+private fun openApp(context: Context, screen: String?, code: Int) = PendingIntent.getActivity(context, code,
+    Intent(context, AppActivity::class.java).apply { if (screen != null) putExtra(OPEN_SCREEN, screen) }, PendingIntent.FLAG_IMMUTABLE)
+
+private fun addStatement(context: Context, code: Int) = PendingIntent.getActivity(context, code,
+    Intent(context, AppActivity::class.java).setAction(ADD_STATEMENT), PendingIntent.FLAG_IMMUTABLE)
+
+/** The colours a widget uses: the app's palette and dark setting, with the backdrop and icon to match. */
+private class Look(val backdrop: Int, val add: Int, val ink: Int, val bar: Int)
+
+private fun styleOf(context: Context, prefs: Prefs): Look {
     val dark = prefs.dark == "dark" || (prefs.dark == "system" &&
         context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES)
     val palette = prefs.palette.coerceIn(palettes.indices)
     val ink = if (dark) 0xFFECEFEE.toInt() else 0xFF111614.toInt()
     val bar = if (dark) palettes[palette].hero.toArgb() else ink
+    val backdrop = if (dark) R.drawable.widget_back_dark
+        else listOf(R.drawable.widget_back_0, R.drawable.widget_back_1, R.drawable.widget_back_2, R.drawable.widget_back_3, R.drawable.widget_back_4, R.drawable.widget_back_5, R.drawable.widget_back_6, R.drawable.widget_back_7)[palette]
+    return Look(backdrop, if (dark) R.drawable.widget_add_dark else R.drawable.widget_add, ink, bar)
+}
 
+/** Sets the backdrop and the colour of each text view in [texts]. */
+private fun paint(remote: RemoteViews, look: Look, vararg texts: Int) {
+    remote.setInt(R.id.widget, "setBackgroundResource", look.backdrop)
+    texts.forEach { remote.setTextColor(it, look.ink) }
+}
+
+/** This month's figures. Null while the app is locked, or before any statement has been added. */
+private class Figures(val month: YearMonth, val spent: Long, val budgeted: Long, val limit: Long?, val next: String?, val end: LocalDate)
+
+private fun figuresOf(prefs: Prefs, view: View): Figures? {
+    val end = view.coverage.end ?: return null
+    // With app lock on, amounts must not be readable from the home screen.
+    if (prefs.lock) return null
+    val month = YearMonth.from(end)
+    val totals = Insights.totals(view.items, view.coverage, month)
+    val next = (0L..1L).flatMap { Insights.bills(view.recurring, view.coverage, month.plusMonths(it), LocalDate.now()) }.firstOrNull { it.due == Due.UPCOMING }
+    return Figures(month, totals.spent, totals.budgeted, view.limit("Total", month),
+        next?.let { "${it.payee} ${rupees(it.amount)} on ${it.date.dayOfMonth}/${it.date.monthValue}" }, end)
+}
+
+private fun monthName(m: YearMonth) = m.month.name.lowercase().replaceFirstChar(Char::uppercase)
+
+private fun drawSpend(context: Context, manager: AppWidgetManager, ids: IntArray) {
+    val (prefs, view) = load(context)
+    val look = styleOf(context, prefs)
+    val figures = figuresOf(prefs, view)
     // A short widget has room for the figure only; a taller one shows the months behind it too.
     fun views(tall: Boolean): RemoteViews {
         val remote = RemoteViews(context.packageName, R.layout.widget)
-        remote.setInt(R.id.widget, "setBackgroundResource", if (dark) R.drawable.widget_back_dark
-            else listOf(R.drawable.widget_back_0, R.drawable.widget_back_1, R.drawable.widget_back_2, R.drawable.widget_back_3, R.drawable.widget_back_4, R.drawable.widget_back_5, R.drawable.widget_back_6, R.drawable.widget_back_7)[palette])
-        remote.setImageViewResource(R.id.add, if (dark) R.drawable.widget_add_dark else R.drawable.widget_add)
-        listOf(R.id.month, R.id.spent).forEach { remote.setTextColor(it, ink) }
-        remote.setTextColor(R.id.detail, ink and 0x00FFFFFF or 0xB3000000.toInt())
+        paint(remote, look, R.id.month, R.id.spent, R.id.detail, R.id.next)
+        remote.setTextColor(R.id.detail, look.ink and 0x00FFFFFF or 0xB3000000.toInt())
+        remote.setTextColor(R.id.next, look.ink and 0x00FFFFFF or 0xB3000000.toInt())
+        remote.setImageViewResource(R.id.add, look.add)
         remote.setViewVisibility(R.id.chart, android.view.View.GONE)
-        val end = view.coverage.end
-        // With app lock on, amounts must not be readable from the home screen.
-        if (prefs.lock || end == null) {
+        remote.setViewVisibility(R.id.next, android.view.View.GONE)
+        if (figures == null) {
             remote.setTextViewText(R.id.month, "Sift")
             remote.setTextViewText(R.id.spent, if (prefs.lock) "Locked" else "No statements")
             remote.setTextViewText(R.id.detail, if (prefs.lock) "Tap to open" else "Tap + to add one")
         } else {
-            val month = YearMonth.from(end)
-            val totals = Insights.totals(view.items, view.coverage, month)
-            val next = (0L..1L).flatMap { Insights.bills(view.recurring, view.coverage, month.plusMonths(it), LocalDate.now()) }.firstOrNull { it.due == Due.UPCOMING }
-            remote.setTextViewText(R.id.month, "Spent in " + month.month.name.lowercase().replaceFirstChar(Char::uppercase))
-            remote.setTextViewText(R.id.spent, rupees(totals.spent))
-            val budget = view.limit("Total", month)?.let { if (it >= totals.budgeted) "${rupees(it - totals.budgeted)} left of ${rupees(it)}" else "${rupees(totals.budgeted - it)} over budget" }
-            remote.setTextViewText(R.id.detail, listOfNotNull(
-                budget,
-                next?.let { "Next: ${it.payee} ${rupees(it.amount)} on ${it.date.dayOfMonth}/${it.date.monthValue}" },
-                "Up to ${end.dayOfMonth}/${end.monthValue}/${end.year}",
-            ).take(2).joinToString("\n"))
+            remote.setTextViewText(R.id.month, "Spent in " + monthName(figures.month))
+            remote.setTextViewText(R.id.spent, rupees(figures.spent))
+            val budget = figures.limit?.let { if (it >= figures.budgeted) "${rupees(it - figures.budgeted)} left of ${rupees(it)}" else "${rupees(figures.budgeted - it)} over budget" }
+            remote.setTextViewText(R.id.detail, listOfNotNull(budget,
+                "Up to ${figures.end.dayOfMonth}/${figures.end.monthValue}/${figures.end.year}").joinToString("\n"))
+            if (tall) figures.next?.let {
+                remote.setTextViewText(R.id.next, "Next: $it")
+                remote.setViewVisibility(R.id.next, android.view.View.VISIBLE)
+            }
             if (tall) {
-                val months = (5L downTo 0L).map { month.minusMonths(it) }
+                val months = (5L downTo 0L).map { figures.month.minusMonths(it) }
                 val spent = months.map { if (view.coverage.month(it) == Cover.NONE) null else Insights.totals(view.items, view.coverage, it).spent }
-                remote.setImageViewBitmap(R.id.chart, bars(months, spent, bar, ink))
+                remote.setImageViewBitmap(R.id.chart, bars(months, spent, look.bar, look.ink))
                 remote.setViewVisibility(R.id.chart, android.view.View.VISIBLE)
             }
         }
-        remote.setOnClickPendingIntent(R.id.widget, openApp(context))
-        remote.setOnClickPendingIntent(R.id.add, PendingIntent.getActivity(context, 2,
-            Intent(context, AppActivity::class.java).setAction(ADD_STATEMENT), PendingIntent.FLAG_IMMUTABLE))
+        remote.setOnClickPendingIntent(R.id.widget, openApp(context, OpenTo.HOME, 0))
+        remote.setOnClickPendingIntent(R.id.month, openApp(context, OpenTo.INSIGHTS, 4))
+        remote.setOnClickPendingIntent(R.id.spent, openApp(context, OpenTo.INSIGHTS, 4))
+        remote.setOnClickPendingIntent(R.id.next, openApp(context, OpenTo.BILLS, 5))
+        remote.setOnClickPendingIntent(R.id.add, addStatement(context, 2))
         return remote
     }
     val remote = if (Build.VERSION.SDK_INT >= 31) RemoteViews(mapOf(SizeF(110f, 90f) to views(false), SizeF(160f, 170f) to views(true))) else views(true)
+    manager.updateAppWidget(ids, remote)
+}
+
+/** Just this month's spend, with the + to add a statement. */
+private fun drawSmall(context: Context, manager: AppWidgetManager, ids: IntArray) {
+    val (prefs, view) = load(context)
+    val look = styleOf(context, prefs)
+    val figures = figuresOf(prefs, view)
+    val remote = RemoteViews(context.packageName, R.layout.widget_small)
+    paint(remote, look, R.id.month, R.id.spent)
+    remote.setImageViewResource(R.id.add, look.add)
+    if (figures == null) {
+        remote.setTextViewText(R.id.month, "Sift")
+        remote.setTextViewText(R.id.spent, if (prefs.lock) "Locked" else "No statements")
+    } else {
+        remote.setTextViewText(R.id.month, "Spent in " + monthName(figures.month))
+        remote.setTextViewText(R.id.spent, rupees(figures.spent))
+    }
+    remote.setOnClickPendingIntent(R.id.widget, openApp(context, OpenTo.HOME, 0))
+    remote.setOnClickPendingIntent(R.id.add, addStatement(context, 12))
+    manager.updateAppWidget(ids, remote)
+}
+
+/** Budget used this month as a ring. */
+private fun drawRing(context: Context, manager: AppWidgetManager, ids: IntArray) {
+    val (prefs, view) = load(context)
+    val look = styleOf(context, prefs)
+    val figures = figuresOf(prefs, view)
+    val remote = RemoteViews(context.packageName, R.layout.widget_ring)
+    paint(remote, look, R.id.month, R.id.detail)
+    if (figures == null) {
+        remote.setTextViewText(R.id.month, "Budget used")
+        remote.setImageViewBitmap(R.id.ring, ring(0f, "", look))
+        remote.setTextViewText(R.id.detail, if (prefs.lock) "Locked" else "No statements")
+    } else {
+        remote.setTextViewText(R.id.month, "Budget in " + monthName(figures.month))
+        val limit = figures.limit?.takeIf { it > 0 }
+        if (limit == null) {
+            remote.setImageViewBitmap(R.id.ring, ring(0f, "", look))
+            remote.setTextViewText(R.id.detail, "No monthly budget set")
+        } else {
+            val fraction = figures.budgeted.toFloat() / limit
+            remote.setImageViewBitmap(R.id.ring, ring(fraction, "${(fraction * 100).roundToInt()}%", look))
+            remote.setTextViewText(R.id.detail, if (limit >= figures.budgeted) "${rupees(limit - figures.budgeted)} left of ${rupees(limit)}"
+                else "${rupees(figures.budgeted - limit)} over budget")
+        }
+    }
+    remote.setOnClickPendingIntent(R.id.widget, openApp(context, OpenTo.HOME, 0))
     manager.updateAppWidget(ids, remote)
 }
 
@@ -114,19 +210,47 @@ private fun bars(months: List<YearMonth>, spent: List<Long?>, colour: Int, ink: 
     return bitmap
 }
 
+/** A ring filled to [fraction] of the way round, with [label] in the middle. */
+private fun ring(fraction: Float, label: String, look: Look): Bitmap {
+    val bitmap = Bitmap.createBitmap(240, 240, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val arc = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 22f; strokeCap = Paint.Cap.ROUND }
+    val box = RectF(22f, 22f, 218f, 218f)
+    arc.color = look.ink and 0x00FFFFFF or 0x33000000
+    canvas.drawArc(box, 0f, 360f, false, arc)
+    if (fraction > 0f) {
+        arc.color = look.bar
+        canvas.drawArc(box, -90f, 360f * fraction.coerceAtMost(1f), false, arc)
+    }
+    val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = look.ink; textSize = 54f; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
+    canvas.drawText(label, 120f, 120f + text.textSize / 3, text)
+    return bitmap
+}
+
 class SpendWidget : AppWidgetProvider() {
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = draw(context, manager, ids)
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = drawSpend(context, manager, ids)
+}
+
+class SpendSmallWidget : AppWidgetProvider() {
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = drawSmall(context, manager, ids)
+}
+
+class BudgetRingWidget : AppWidgetProvider() {
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = drawRing(context, manager, ids)
 }
 
 fun refreshOutside(context: Context) {
     val manager = AppWidgetManager.getInstance(context)
-    val ids = manager.getAppWidgetIds(ComponentName(context, SpendWidget::class.java))
-    if (ids.isNotEmpty()) draw(context, manager, ids)
+    fun ids(widget: Class<*>) = manager.getAppWidgetIds(ComponentName(context, widget))
+    ids(SpendWidget::class.java).takeIf { it.isNotEmpty() }?.let { drawSpend(context, manager, it) }
+    ids(SpendSmallWidget::class.java).takeIf { it.isNotEmpty() }?.let { drawSmall(context, manager, it) }
+    ids(BudgetRingWidget::class.java).takeIf { it.isNotEmpty() }?.let { drawRing(context, manager, it) }
 }
 
 /**
  * Says once when a budget reaches four fifths, and once when it is passed. Statements arrive after
- * the fact, so last month still counts.
+ * the fact, so last month still counts. A trip with its own budget is judged the same way, keyed by
+ * the month it ends in, so it also says once.
  */
 fun budgetAlerts(context: Context, view: View, prefs: Prefs, today: LocalDate) {
     val manager = context.getSystemService(NotificationManager::class.java)
@@ -134,20 +258,28 @@ fun budgetAlerts(context: Context, view: View, prefs: Prefs, today: LocalDate) {
     val month = view.coverage.end?.let(YearMonth::from) ?: return
     if (month < YearMonth.from(today).minusMonths(1)) return
     val limits = view.budgets.keys.associateWith { view.limit(it, month)!! }
+    val trips = view.trips.filter { it.budget > 0 }.mapNotNull { t ->
+        (t.to ?: t.from)?.let(YearMonth::from)?.takeIf { it >= month.minusMonths(1) }?.let { t to it }
+    }
+    val tripNames = trips.associate { (t, _) -> "trip:${t.id}" to t.name }
+    val alerts = Budgets.alerts(limits) { view.used(it, month) }.map { it to month } +
+        trips.flatMap { (t, m) ->
+            Budgets.alerts(mapOf("trip:${t.id}" to t.budget)) { view.items.filter { item -> item.trip?.id == t.id }.sumOf { it.spend } }.map { it to m }
+        }
     val sent = prefs.alerted
-    val fresh = Budgets.alerts(limits) { view.used(it, month) }.filter { "${prefs.view}|${it.key(month)}" !in sent }
+    val fresh = alerts.filter { (a, m) -> "${prefs.view}|${a.key(m)}" !in sent }
     if (fresh.isEmpty()) return
     // Passing the limit also settles the earlier warning.
-    prefs.alerted = (sent + fresh.flatMap { a -> listOfNotNull("${prefs.view}|${a.key(month)}", "${prefs.view}|${a.copy(over = false).key(month)}") })
+    prefs.alerted = (sent + fresh.flatMap { (a, m) -> listOf("${prefs.view}|${a.key(m)}", "${prefs.view}|${a.copy(over = false).key(m)}") })
         .filter { it.split('|')[1] >= month.minusMonths(2).toString() }.toSet()
     manager.createNotificationChannel(NotificationChannel("budgets", "Budget alerts", NotificationManager.IMPORTANCE_DEFAULT))
-    val text = if (prefs.lock) "Open the app to see it." else fresh.joinToString("\n") { a ->
-        val name = if (a.name == "Total") "Monthly budget" else a.name
+    val text = if (prefs.lock) "Open the app to see it." else fresh.joinToString("\n") { (a, _) ->
+        val name = if (a.name == "Total") "Monthly budget" else tripNames[a.name]?.let { "Trip $it" } ?: a.name
         if (a.over) "$name: over by ${rupees(a.used - a.limit)}" else "$name: ${rupees(a.used)} of ${rupees(a.limit)}"
     }
     manager.notify(3, Notification.Builder(context, "budgets").setSmallIcon(R.drawable.ic_stat)
-        .setContentTitle(if (fresh.any { it.over }) "Over budget" else "Close to a budget").setContentText(text.substringBefore('\n'))
-        .setStyle(Notification.BigTextStyle().bigText(text)).setContentIntent(openApp(context)).setAutoCancel(true).build())
+        .setContentTitle(if (fresh.any { it.first.over }) "Over budget" else "Close to a budget").setContentText(text.substringBefore('\n'))
+        .setStyle(Notification.BigTextStyle().bigText(text)).setContentIntent(openApp(context, OpenTo.BUDGETS, 3)).setAutoCancel(true).build())
 }
 
 /** Once a day, mention bills due within two days. */
@@ -170,7 +302,7 @@ class Reminders : BroadcastReceiver() {
             due.map { "${it.payee} about ${rupees(it.amount)}" }
         val text = if (prefs.lock) "Open the app to see it." else lines.joinToString()
         manager.notify(1, Notification.Builder(context, "bills").setSmallIcon(R.drawable.ic_stat).setContentTitle("Bill due in 2 days")
-            .setContentText(text).setContentIntent(openApp(context)).setAutoCancel(true).build())
+            .setContentText(text).setContentIntent(openApp(context, OpenTo.BILLS, 1)).setAutoCancel(true).build())
     }
 
     companion object {
@@ -200,7 +332,7 @@ class UpdateCheck : BroadcastReceiver() {
                     manager.createNotificationChannel(NotificationChannel("updates", "App updates", NotificationManager.IMPORTANCE_DEFAULT))
                     manager.notify(2, Notification.Builder(context, "updates").setSmallIcon(R.drawable.ic_stat)
                         .setContentTitle("Sift ${r.version}${if (r.beta) " beta" else ""} is ready").setContentText("Tap to see what's new and update")
-                        .setContentIntent(openApp(context)).setAutoCancel(true).build())
+                        .setContentIntent(openApp(context, null, 6)).setAutoCancel(true).build())
                     prefs.notifiedVersion = r.version
                 }
             } finally {

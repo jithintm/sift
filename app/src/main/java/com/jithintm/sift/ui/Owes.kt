@@ -60,7 +60,7 @@ fun OwesScreen(model: AppModel) {
                             Soft("Part payment", { paying = debt })
                             Soft("Paid everything", { model.repay(debt, debt.owed) })
                             if (everyone.size > 1) Soft("Merge", { merging = debt.person })
-                            Soft("Remind", { context.startActivity(Intent.createChooser(reminderIntent(debt, model.prefs.upiId), null)) })
+                            Soft("Send bill", { context.startActivity(com.jithintm.sift.extras.billIntent(context, debt, model.prefs.upiId, model.today())) })
                         }
                     } else if (debt.owed > 0) Note("${debt.shares.count { !it.second.paid }} unpaid ›")
                 }

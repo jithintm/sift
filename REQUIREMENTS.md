@@ -63,3 +63,6 @@ Manual cash entry, salary-day month, PhonePe statements, SMS, bank linking, inve
   cost of subscriptions, and a page of its own for each category and place. (done in 0.4.5)
 - Pick a folder for statements once and list only the PDFs in it (Android does not allow the Download folder itself). (done in 0.4.6)
 - Grid view for payments, beside comfortable and compact. (done in 0.4.7)
+- What a friend owes is sent as a picture of a paper bill listing each item, with the total. (done in 0.4.9)
+- Fixes, cross-links, quieter Home, three widgets, trip budget alerts and a shareable crash log. (done in 0.4.9;
+  loan balances only show the EMIs paid since they were set, and a LICENSE is still to be chosen)

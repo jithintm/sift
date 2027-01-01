@@ -99,8 +99,8 @@ fun Chips(content: @Composable RowScope.() -> Unit) =
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun Choice(text: String, on: Boolean, onClick: () -> Unit) = ToggleButton(on, { onClick() },
-    colors = ToggleButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest)) { Text(text, maxLines = 1) }
+fun Choice(text: String, on: Boolean, quiet: Boolean = false, onClick: () -> Unit) = ToggleButton(on, { onClick() },
+    colors = ToggleButtonDefaults.colors(containerColor = if (quiet) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surfaceContainerLowest)) { Text(text, maxLines = 1) }
 
 @Composable
 fun Pill(onClick: () -> Unit, label: @Composable () -> Unit) = FilledTonalButton(onClick, contentPadding = PaddingValues(horizontal = 16.dp),

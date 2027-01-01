@@ -18,12 +18,15 @@ import java.util.UUID
 @Composable
 fun TripsScreen(model: AppModel) {
     var adding by remember { mutableStateOf(false) }
+    val trips = remember(model.view) { model.view.trips.sortedByDescending { it.from } }
+    // Spent per trip, summed once rather than filtering every payment for each row.
+    val spentBy = remember(model.view) { model.view.items.mapNotNull { i -> i.trip?.let { it.id to i.spend } }.groupBy({ it.first }, { it.second }).mapValues { it.value.sum() } }
     Column(Modifier.fillMaxSize()) {
         Header("Trips and events", model) { Soft("+ New", { adding = true }) }
         LazyColumn(contentPadding = listPadding, verticalArrangement = listGap) {
             if (model.view.trips.isEmpty()) item { Note("Make one for a holiday, a wedding or a house move, then add payments to it.") }
-            items(model.view.trips.sortedByDescending { it.from }, key = { it.id }) { trip ->
-                val spent = model.view.items.filter { it.trip?.id == trip.id }.sumOf { it.spend }
+            items(trips, key = { it.id }) { trip ->
+                val spent = spentBy[trip.id] ?: 0L
                 Box16(onClick = { model.open(Screen.Trip(trip.id)) }) {
                     Meter(trip.name, rupees(spent) + if (trip.budget > 0) " / ${rupees(trip.budget)}" else "",
                         if (trip.budget > 0) spent.toFloat() / trip.budget else 0f, if (trip.budget in 1 until spent) bad else accent,
@@ -64,8 +67,8 @@ fun TripScreen(model: AppModel, id: String) {
     var deleting by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     var splitting by remember { mutableStateOf(false) }
-    val items = model.view.items.filter { it.trip?.id == id }
-    val suggestions = Insights.tripSuggestions(trip, model.view.items)
+    val items = remember(model.view, id) { model.view.items.filter { it.trip?.id == id } }
+    val suggestions = remember(model.view, id) { Insights.tripSuggestions(trip, model.view.items) }
     val spent = items.sumOf { it.spend }
     Column(Modifier.fillMaxSize()) {
         Header(trip.name, model, listOfNotNull(trip.from?.let(::shortDay), trip.to?.let(::shortDay)).joinToString(" – ").ifEmpty { null }) {

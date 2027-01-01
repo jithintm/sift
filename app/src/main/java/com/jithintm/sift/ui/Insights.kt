@@ -27,23 +27,27 @@ fun InsightsScreen(model: AppModel) {
     val items = model.items
     var yearly by rememberSaveable { mutableStateOf(false) }
     val month = model.month
-    val periods = if (!yearly) (5 downTo 0).map { back ->
-        val m = month.minusMonths(back.toLong())
-        val t = Insights.totals(items, view.coverage, m)
-        Period(m.format(DateTimeFormatter.ofPattern("MMM")), t.spent, t.income, t.invested, t.cover)
-    } else (3 downTo 0).map { back ->
-        val year = month.year - back
-        val all = (1..12).map { Insights.totals(items, view.coverage, YearMonth.of(year, it)) }
-        val cover = if (all.all { it.cover == Cover.NONE }) Cover.NONE else if (all.all { it.cover == Cover.FULL }) Cover.FULL else Cover.PARTIAL
-        Period(year.toString(), all.sumOf { it.spent }, all.sumOf { it.income }, all.sumOf { it.invested }, cover)
+    val periods = remember(view, model.account, month, yearly) {
+        if (!yearly) (5 downTo 0).map { back ->
+            val m = month.minusMonths(back.toLong())
+            val t = Insights.totals(items, view.coverage, m)
+            Period(m.format(DateTimeFormatter.ofPattern("MMM")), t.spent, t.income, t.invested, t.cover)
+        } else (3 downTo 0).map { back ->
+            val year = month.year - back
+            val all = (1..12).map { Insights.totals(items, view.coverage, YearMonth.of(year, it)) }
+            val cover = if (all.all { it.cover == Cover.NONE }) Cover.NONE else if (all.all { it.cover == Cover.FULL }) Cover.FULL else Cover.PARTIAL
+            Period(year.toString(), all.sumOf { it.spent }, all.sumOf { it.income }, all.sumOf { it.invested }, cover)
+        }
     }
-    var chosen by remember(yearly, month) { mutableIntStateOf(periods.lastIndex) }
+    var chosen by rememberSaveable(yearly, month) { mutableStateOf(periods.lastIndex) }
     val period = periods[chosen.coerceIn(periods.indices)]
-    val categories = Insights.byCategory(items.filter { if (yearly) it.month.year.toString() == period.label else it.month == month })
-    var byGroup by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    val groups = categories.groupBy { Groups.top(it.first, view.custom) }.map { (group, list) -> group to list }.sortedByDescending { g -> g.second.sumOf { it.second } }
-    var everything by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    val hasGroups = categories.any { Groups.top(it.first, view.custom) != it.first }
+    val shown = remember(view, model.account, month, yearly, period) { items.filter { if (yearly) it.month.year.toString() == period.label else it.month == month } }
+    val categories = remember(shown) { Insights.byCategory(shown) }
+    var byGroup by rememberSaveable { mutableStateOf(false) }
+    val groups = remember(categories, view.custom) { categories.groupBy { Groups.top(it.first, view.custom) }.map { (group, list) -> group to list }.sortedByDescending { g -> g.second.sumOf { it.second } } }
+    var everything by rememberSaveable { mutableStateOf(false) }
+    val hasGroups = remember(categories, view.custom) { categories.any { Groups.top(it.first, view.custom) != it.first } }
+    val flow = remember(shown) { Flow.of(shown) }
 
     Column(Modifier.fillMaxSize()) {
         Header("Insights") { MonthStep(model, named = true) }
@@ -86,7 +90,6 @@ fun InsightsScreen(model: AppModel) {
                 }
             }
             item {
-                val flow = Flow.of(items.filter { if (yearly) it.month.year.toString() == period.label else it.month == month })
                 if (period.cover != Cover.NONE && flow.total > 0) Box16 {
                     Label("Money flow · " + if (yearly) period.label else monthName(month))
                     FlowChart(flow)
@@ -141,39 +144,72 @@ private fun CashFlow(periods: List<Period>, chosen: Int, choose: (Int) -> Unit) 
 fun RecapScreen(model: AppModel) {
     val view = model.view
     val month = model.month
-    val items = model.items.filter { it.month == month }
-    val now = Insights.totals(model.items, view.coverage, month)
-    val before = Insights.totals(model.items, view.coverage, month.minusMonths(1))
+    val items = remember(view, model.account, month) { model.items.filter { it.month == month } }
+    val now = remember(view, model.account, month) { Insights.totals(model.items, view.coverage, month) }
+    val before = remember(view, model.account, month) { Insights.totals(model.items, view.coverage, month.minusMonths(1)) }
     // A partly covered month would make every change look like a fall, so only whole months are compared.
     val comparable = now.cover == Cover.FULL && before.cover == Cover.FULL
-    val old = Insights.byCategory(model.items.filter { it.month == month.minusMonths(1) }).toMap()
-    val new = Insights.byCategory(items).toMap()
-    val changes = (old.keys + new.keys).map { it to (new[it] ?: 0) - (old[it] ?: 0) }.filter { it.second != 0L }.sortedByDescending { abs(it.second) }.take(5)
-    val payees = Insights.byPayee(items).take(5)
-    val dearer = view.recurring.filter { it.dearer }
-    val unusual = Insights.unusual(model.items).filter { it.month == month }
-    val tags = items.flatMap { i -> i.tags.map { it to i.spend } }.groupBy({ it.first }, { it.second }).map { it.key to it.value.sum() }.filter { it.second > 0 }.sortedByDescending { it.second }.take(10)
+    val changes = remember(view, model.account, month) {
+        val old = Insights.byCategory(model.items.filter { it.month == month.minusMonths(1) }).toMap()
+        val new = Insights.byCategory(items).toMap()
+        (old.keys + new.keys).map { it to (new[it] ?: 0) - (old[it] ?: 0) }.filter { it.second != 0L }.sortedByDescending { abs(it.second) }.take(5)
+    }
+    val payees = remember(items) { Insights.byPayee(items).take(5) }
+    val dearer = remember(view) { view.recurring.filter { it.dearer } }
+    val unusual = remember(view, model.account, month) { Insights.unusual(model.items).filter { it.month == month } }
+    val tags = remember(items) { items.flatMap { i -> i.tags.map { it to i.spend } }.groupBy({ it.first }, { it.second }).map { it.key to it.value.sum() }.filter { it.second > 0 }.sortedByDescending { it.second }.take(10) }
+    val goals = remember(view) {
+        val payments = Goals.payments(view.goals, view.items, view.goalOf)
+        view.goals.map { it to Goals.saved(it, payments[it.id].orEmpty()) }
+    }
+    val trips = remember(view, month) {
+        val spent = view.items.mapNotNull { i -> i.trip?.let { it.id to i.spend } }.groupBy({ it.first }, { it.second }).mapValues { it.value.sum() }
+        view.trips.mapNotNull { t ->
+            val from = t.from ?: return@mapNotNull null
+            if (YearMonth.from(from).isAfter(month) || YearMonth.from(t.to ?: from).isBefore(month)) null else t to (spent[t.id] ?: 0L)
+        }
+    }
+    val biggest = remember(items) { items.filter { it.spend > 0 }.sortedByDescending { it.spend }.take(3) }
+    val repeats = remember(view) { view.recurring.map { it to it.amount * it.every.perYear }.sortedByDescending { it.second } }
     Column(Modifier.fillMaxSize()) {
         Header("Recap", model) { MonthStep(model, named = true) }
         LazyColumn(Modifier.fillMaxSize().swipeMonths(model), contentPadding = listPadding, verticalArrangement = listGap) {
-            if (now.cover == Cover.NONE) { item { Note("No statements for this month.") }; return@LazyColumn }
+            // Card and Google Pay statements are not counted as coverage, so a month can have payments and still show no statement.
+            if (now.cover == Cover.NONE && items.isEmpty()) { item { Note("No statements for this month.") }; return@LazyColumn }
             item {
                 Box16 {
                     Text("You spent ${rupees(now.spent)}, received ${rupees(now.income)} and invested ${rupees(now.invested)}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                     if (comparable && before.spent > 0) Note("${abs(now.spent - before.spent) * 100 / before.spent}% ${if (now.spent <= before.spent) "less" else "more"} than the month before", if (now.spent <= before.spent) inColor else bad)
-                    else Note(if (now.cover == Cover.PARTIAL) "This month is only partly covered, so it is not compared." else "The month before is not fully covered, so there is no comparison.")
+                    else Note(if (now.cover != Cover.FULL) "Bank statements do not fully cover this month, so it is not compared." else "The month before is not fully covered, so there is no comparison.")
                 }
             }
             if (comparable && changes.isNotEmpty()) item { Box16 { Label("What changed"); changes.forEach { (c, d) -> Pair2(c, (if (d > 0) "▲ " else "▼ ") + rupees(abs(d)), if (d > 0) bad else inColor) { model.open(Screen.Subject(c, false)) } } } }
             if (payees.isNotEmpty()) item {
                 Box16 { Label("Top places"); payees.forEach { (p, total, n) -> Pair2("$p · $n", rupees(total)) { model.open(Screen.Subject(p, true)) } } }
             }
+            if (goals.isNotEmpty()) item {
+                Box16 {
+                    Label("Savings goals")
+                    goals.take(3).forEach { (g, saved) -> Meter(g.name, "${rupees(saved)} / ${rupees(g.target)}", if (g.target > 0) saved.toFloat() / g.target else 0f) }
+                }
+            }
+            if (trips.isNotEmpty()) item {
+                Box16 {
+                    Label("Trips")
+                    trips.forEach { (t, spent) ->
+                        Meter(t.name, rupees(spent) + if (t.budget > 0) " / ${rupees(t.budget)}" else "", if (t.budget > 0) spent.toFloat() / t.budget else 0f,
+                            if (t.budget in 1 until spent) bad else accent) { model.open(Screen.Trip(t.id)) }
+                    }
+                }
+            }
             item {
                 // Patterns need more than one month to show, so three are looked at.
-                val habits = Habits.of(model.items.filter { it.month > month.minusMonths(3) && it.month <= month })
-                val accounts = view.accounts.map { it.key }
-                val perDay = Habits.perDay(model.items, month) { day -> accounts.any { view.coverage.covered(it, day) } }
-                Box16 {
+                val habits = remember(view, model.account, month) { Habits.of(model.items.filter { it.month > month.minusMonths(3) && it.month <= month }) }
+                val perDay = remember(view, model.account, month) {
+                    val accounts = view.accounts.map { it.key }
+                    Habits.perDay(model.items, month) { day -> accounts.any { view.coverage.covered(it, day) } }
+                }
+                if (perDay != null || habits.busiest != null || habits.time != null) Box16 {
                     Label("Your habits")
                     perDay?.let { Pair2("A day this month, everything in", rupees(it)) }
                     habits.busiest?.let {
@@ -184,11 +220,9 @@ fun RecapScreen(model: AppModel) {
                     Note("Days and times: last three months, without rent and loan instalments.")
                 }
             }
-            val biggest = items.filter { it.spend > 0 }.sortedByDescending { it.spend }.take(3)
             if (biggest.isNotEmpty()) item {
                 Box16 { Label("Biggest payments"); biggest.forEach { i -> Pair2("${i.payee} · ${shortDay(i.txn.date)}", rupees(i.spend)) { model.open(Screen.Detail(i.id, biggest.map { it.id })) } } }
             }
-            val repeats = view.recurring.map { it to it.amount * it.every.perYear }.sortedByDescending { it.second }
             if (repeats.isNotEmpty()) item {
                 Box16 {
                     Label("Repeating payments, a year")
@@ -199,7 +233,7 @@ fun RecapScreen(model: AppModel) {
             if (dearer.isNotEmpty() || unusual.isNotEmpty()) item {
                 Box16 {
                     Label("Watch out")
-                    dearer.forEach { Pair2("${it.payee} price rose", "${rupees(it.usual)} → ${rupees(it.amount)}") }
+                    dearer.forEach { d -> Pair2("${d.payee} price rose", "${rupees(d.usual)} → ${rupees(d.amount)}") { model.open(Screen.Subject(d.payee, true)) } }
                     unusual.take(5).forEach { i -> Pair2("Unusually large: ${i.payee}", rupees(i.spend)) { model.open(Screen.Detail(i.id, listOf(i.id))) } }
                 }
             }

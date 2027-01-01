@@ -45,6 +45,7 @@ class AppActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.jithintm.sift.data.CrashLog.install(this)
         enableEdgeToEdge()
         applyWindowFlags()
         Reminders.schedule(this)
@@ -136,6 +137,15 @@ class AppActivity : ComponentActivity() {
         uri?.let { model.read(it) }
         // The + on the home screen widget.
         if (intent.action == com.jithintm.sift.extras.ADD_STATEMENT) model.adding = true
+        // A notification or widget opens the screen it is for.
+        intent.getStringExtra(com.jithintm.sift.extras.OPEN_SCREEN)?.let { name ->
+            model.tab(when (name) {
+                com.jithintm.sift.extras.OpenTo.BUDGETS -> Screen.Budgets
+                com.jithintm.sift.extras.OpenTo.BILLS -> Screen.Bills
+                com.jithintm.sift.extras.OpenTo.INSIGHTS -> Screen.Insights
+                else -> Screen.Home
+            })
+        }
     }
 }
 
@@ -195,7 +205,7 @@ fun Root(model: AppModel, applyWindowFlags: () -> Unit) {
     val kept = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     LaunchedEffect(model.undo) {
         val change = model.undo ?: return@LaunchedEffect
-        val result = snackbar.showSnackbar(change.first, "Undo", duration = SnackbarDuration.Short)
+        val result = snackbar.showSnackbar(change.first, "Undo", duration = SnackbarDuration.Long)
         if (result == SnackbarResult.ActionPerformed) model.doUndo()
     }
     BackHandler(model.stack.size > 1) { model.back() }

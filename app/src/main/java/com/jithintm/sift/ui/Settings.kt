@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.jithintm.sift.core.*
 import com.jithintm.sift.data.Backup
+import com.jithintm.sift.data.CrashLog
 import com.jithintm.sift.extras.Reminders
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -113,6 +114,7 @@ fun SettingsScreen(model: AppModel, applyWindowFlags: () -> Unit) {
                 Option("Back up to a file", { asking = true }, sub = "Locked with a password you choose", icon = Icons.Default.SaveAlt)
                 Option("Restore a backup", { pickBackup.launch(arrayOf("*/*")) }, icon = Icons.Default.Restore)
                 Option("Export CSV for Excel", { saveCsv.launch("expenses.csv") }, sub = model.viewName, icon = Icons.Default.TableChart)
+                if (CrashLog.exists(context)) Option("Share last crash", { CrashLog.share(context) }, sub = "Plain text, no payment data. Shared only when you tap it")
             }
             Box16 {
                 Option("Categories and groups", { model.open(Screen.Categories) }, sub = "Pictures, groups and your own", icon = Icons.Default.Category)

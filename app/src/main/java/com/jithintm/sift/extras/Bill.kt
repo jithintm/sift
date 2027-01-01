@@ -1,0 +1,132 @@
+package com.jithintm.sift.extras
+
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.DashPathEffect
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Typeface
+import android.net.Uri
+import android.text.TextPaint
+import android.text.TextUtils
+import androidx.core.content.FileProvider
+import androidx.core.content.res.ResourcesCompat
+import com.jithintm.sift.R
+import com.jithintm.sift.core.*
+import java.io.File
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+
+// What someone owes, drawn as a paper bill to send them.
+
+private const val WIDTH = 1080
+private const val MARGIN = 48f
+private const val PAD = 72f
+private const val ROW = 124f
+private const val ROWS = 30
+private const val INK = 0xFF111614.toInt()
+private const val FAINT = 0xFF6B7471.toInt()
+private const val BEHIND = 0xFFC3F0D9.toInt()
+
+private val date = DateTimeFormatter.ofPattern("d MMM yyyy")
+
+private fun draw(context: Context, debt: Debt, upi: String, today: LocalDate): Bitmap {
+    val open = debt.shares.filter { !it.second.paid }.sortedBy { it.first.txn.date }
+    // A very long bill would be unreadable once a chat shrinks it, so the oldest items are summed into one line.
+    val earlier = open.dropLast(ROWS)
+    val shown = open.takeLast(ROWS)
+    val rows = shown.size + if (earlier.isEmpty()) 0 else 1
+    val height = (560 + rows * ROW + if (upi.isEmpty()) 0f else 110f).toInt()
+
+    val bitmap = Bitmap.createBitmap(WIDTH, height, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    canvas.drawColor(BEHIND)
+
+    // The paper, torn off at the top and bottom.
+    val left = MARGIN
+    val right = WIDTH - MARGIN
+    val top = MARGIN
+    val bottom = height - MARGIN
+    val teeth = 24
+    val step = (right - left) / teeth
+    val paper = Path().apply {
+        moveTo(left, top)
+        for (i in 0 until teeth) { lineTo(left + step * i + step / 2, top + 20); lineTo(left + step * (i + 1), top) }
+        lineTo(right, bottom)
+        for (i in teeth downTo 1) { lineTo(left + step * i - step / 2, bottom - 20); lineTo(left + step * (i - 1), bottom) }
+        close()
+    }
+    canvas.drawPath(paper, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() })
+
+    val face = ResourcesCompat.getFont(context, R.font.jakarta) ?: Typeface.DEFAULT
+    fun paint(size: Float, colour: Int = INK, bold: Boolean = false) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = size; color = colour; typeface = face
+        if (bold) fontVariationSettings = "'wght' 800"
+    }
+    val x = left + PAD
+    val end = right - PAD
+    fun text(s: String, y: Float, p: TextPaint, atEnd: Boolean = false, middle: Boolean = false) {
+        p.textAlign = if (atEnd) Paint.Align.RIGHT else if (middle) Paint.Align.CENTER else Paint.Align.LEFT
+        canvas.drawText(s, if (atEnd) end else if (middle) WIDTH / 2f else x, y, p)
+    }
+    val dashes = Paint().apply { color = FAINT; strokeWidth = 3f; style = Paint.Style.STROKE; pathEffect = DashPathEffect(floatArrayOf(14f, 12f), 0f) }
+    fun rule(y: Float) = canvas.drawLine(x, y, end, y, dashes)
+
+    var y = top + 130
+    text("For ${debt.person}".let { TextUtils.ellipsize(it, paint(58f, bold = true), end - x, TextUtils.TruncateAt.END).toString() }, y, paint(58f, bold = true), middle = true)
+    y += 56
+    text(today.format(date), y, paint(32f, FAINT), middle = true)
+    y += 48
+    rule(y)
+
+    fun row(name: String, sub: String, amount: Long) {
+        val money = paint(40f, bold = true)
+        val sum = rupees(amount, true)
+        val named = paint(40f)
+        text(TextUtils.ellipsize(name, named, end - x - money.measureText(sum) - 32, TextUtils.TruncateAt.END).toString(), y + 60, named)
+        text(sum, y + 60, money, atEnd = true)
+        text(sub, y + 102, paint(30f, FAINT))
+        y += ROW
+    }
+    y += 12
+    if (earlier.isNotEmpty()) row("Earlier items", "${earlier.size} in all", earlier.sumOf { it.second.amount })
+    shown.forEach { (item, share) ->
+        val lent = item.category == Categories.LENT
+        val of = if (!lent && share.amount < -item.txn.amount) " · share of ${rupees(-item.txn.amount, true)}" else ""
+        row(if (lent) "Money lent" else item.payee, item.txn.date.format(date) + of, share.amount)
+    }
+    y += 24
+    rule(y)
+    y += 96
+    text("Total", y, paint(48f, bold = true))
+    text(rupees(debt.owed, true), y, paint(64f, bold = true), atEnd = true)
+    if (upi.isNotEmpty()) {
+        y += 110
+        text("Pay by UPI to $upi", y, paint(34f, FAINT), middle = true)
+    }
+    return bitmap
+}
+
+/** Draws the bill and returns the share sheet intent; nothing is sent until the user picks an app and sends it. */
+fun billIntent(context: Context, debt: Debt, upi: String, today: LocalDate): Intent {
+    val folder = File(context.cacheDir, "bills").apply { mkdirs() }
+    // Only the latest bill is kept.
+    folder.listFiles()?.forEach { it.delete() }
+    val file = File(folder, "bill-${System.currentTimeMillis()}.png")
+    val bitmap = draw(context, debt, upi, today)
+    file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    bitmap.recycle()
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+    // The link opens a page that hands over to a UPI app; what follows "#" is never sent to a server.
+    val pay = if (upi.isEmpty()) "" else "\nPay to UPI ID: $upi\nOr open: https://jithintm.github.io/sift/pay/#pa=${Uri.encode(upi)}&am=${debt.owed / 100}.${(debt.owed % 100).toString().padStart(2, '0')}"
+    val send = Intent(Intent.ACTION_SEND).setType("image/png")
+        .putExtra(Intent.EXTRA_STREAM, uri)
+        .putExtra(Intent.EXTRA_TEXT, "Hi ${debt.person}, you owe me ${rupees(debt.owed, true)}.$pay")
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    // The preview in the share sheet reads the picture through the clip data.
+    send.clipData = ClipData.newRawUri(null, uri)
+    return Intent.createChooser(send, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+}

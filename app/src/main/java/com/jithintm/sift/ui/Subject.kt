@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -40,7 +41,7 @@ fun SubjectScreen(model: AppModel, name: String, place: Boolean) {
     val months = (5L downTo 0L).map { month.minusMonths(it) }
     val known = months.map { m -> (1..m.lengthOfMonth()).any { d -> view.accounts.any { view.coverage.covered(it.key, m.atDay(d)) } } }
     val spent = months.mapIndexed { i, m -> items.filter { it.month == m }.sumOf { it.spend }.takeIf { it > 0 || known[i] } }
-    var every by remember(name, month) { mutableStateOf(false) }
+    var every by rememberSaveable(name, place, month) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Header(name, model) { MonthStep(model) }
         LazyColumn(Modifier.fillMaxSize().swipeMonths(model), contentPadding = listPadding, verticalArrangement = listGap) {

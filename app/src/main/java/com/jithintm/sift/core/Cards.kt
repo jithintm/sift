@@ -116,10 +116,17 @@ object Cards {
         // Money back from a shop belongs to the purchase it undoes.
         fun key(name: String) = name.lowercase().filter { it.isLetterOrDigit() }
         val purchases = saved.filter { it.second.amount < 0 }
+        // How much of each purchase has already come back, so a second refund goes to the next one.
+        val returned = mutableMapOf<String, Long>()
+        for ((id, r, _) in saved.filter { it.second.amount > 0 }) {
+            val linked = existing["${Kind.REFUND}/$id"]?.takeUnless { it.deleted }?.str("v") ?: continue
+            returned[linked] = (returned[linked] ?: 0) + r.amount
+        }
         for ((id, r, _) in saved.filter { it.second.amount > 0 }) {
             if (existing["${Kind.REFUND}/$id"] != null) continue
-            val bought = purchases.lastOrNull { (_, p, _) -> key(p.name) == key(r.name) && -p.amount >= r.amount && !p.date.isAfter(r.date.plusDays(1)) } ?: continue
+            val bought = purchases.lastOrNull { (pid, p, _) -> key(p.name) == key(r.name) && -p.amount - (returned[pid] ?: 0) >= r.amount && !p.date.isAfter(r.date.plusDays(1)) } ?: continue
             refunds++
+            returned[bought.first] = (returned[bought.first] ?: 0) + r.amount
             records.add(Record(Kind.REFUND, id, now, author, mapOf("v" to bought.first)))
         }
         if (existing["${Kind.ACCOUNT}/$account"]?.deleted != false)

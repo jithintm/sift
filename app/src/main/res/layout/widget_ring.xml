@@ -1,0 +1,7 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@drawable/widget_back_0" android:padding="14dp" android:gravity="center_horizontal">
+    <TextView android:id="@+id/month" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#111614" android:textSize="13sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:text="Budget used" />
+    <ImageView android:id="@+id/ring" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="4dp" android:scaleType="fitCenter" android:src="@drawable/widget_ring_sample" android:contentDescription="Share of this month's budget used" />
+    <TextView android:id="@+id/detail" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#B3111614" android:textSize="12sp" android:maxLines="2" android:text="Budget left" />
+</LinearLayout>

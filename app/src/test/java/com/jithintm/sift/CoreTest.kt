@@ -236,6 +236,31 @@ class MoneyTest {
         assertEquals(0L, items.sumOf { it.income })
     }
 
+    @Test fun aRefundNeverExceedsItsPurchaseAndShrinksWhatCanBeSplit() {
+        val book = book("UPI-SHOP-s@ok-1" to -500_00, "UPI-SHOP-s@ok-2" to 400_00, "UPI-SHOP-s@ok-3" to 400_00)
+        val bought = book.find("UPI-SHOP-s@ok-1").id
+        book.set(Kind.REFUND, book.find("UPI-SHOP-s@ok-2").id, "v" to bought)
+        assertEquals(100_00L, book.find("UPI-SHOP-s@ok-1").spend)
+        book.set(Kind.REFUND, book.find("UPI-SHOP-s@ok-3").id, "v" to bought)
+        assertEquals(500_00L, book.find("UPI-SHOP-s@ok-1").refunded)
+        assertEquals(0L, book.find("UPI-SHOP-s@ok-1").spend)
+    }
+
+    @Test fun twoCardRefundsGoToTwoPurchases() {
+        val twice = cardLines("2 Mar, 2025 - 1 Apr, 2025", "C0.00 C0.00 + C400.00 + C0.00 =", "C400.00 21 Apr, 2025",
+            "04/03/2025| 09:10 ACME TICKETSPUNE C 200.00 l", "05/03/2025| 09:10 ACME TICKETSPUNE C 200.00 l",
+            "09/03/2025| 10:00 ACME TICKETSPUNE + C 200.00 l", "10/03/2025| 10:00 ACME TICKETSPUNE + C 200.00 l")
+        val plan = Cards.plan(Cards.parse(twice), emptyMap(), "d", 1)
+        assertEquals(2, plan.refunds)
+        assertEquals(2, plan.records.filter { it.kind == Kind.REFUND }.map { it.str("v") }.toSet().size)
+    }
+
+    @Test fun goalMoneyIsSetAsideFromWhatIsFree() {
+        val free = Free(1_000_00, day(12, 1), day(11, 1), 0, 0)
+        assertEquals(700_00L to 300_00L, Plan.setAside(free, 300_00).let { it.amount to it.goals })
+        assertEquals(free, Plan.setAside(free, 0))
+    }
+
     @Test fun partPaymentsAndRepaymentMatching() {
         val book = book("UPI-LUNCH-l@ok-1" to -900_00, "UPI-ANU SHAH-anu@ok-2" to 100_00)
         val lunch = book.find("UPI-LUNCH-l@ok-1").id
@@ -599,5 +624,10 @@ class MoneyTest {
         org.junit.Assert.assertNull(Habits.of((1..7).map { item("w$it", it, 100, "Food", -1) } + item("big", 4, 5_000_000, "Shopping", -1)).busiest)
         org.junit.Assert.assertEquals(java.time.DayOfWeek.MONDAY, Habits.of(listOf(1, 8, 15, 22, 2, 3, 4, 5).map { item("m$it", it, 100, "Food", -1) }).busiest)
         org.junit.Assert.assertEquals(450L, Habits.perDay(listOf(item("a", 1, 900, "Food", -1)), java.time.YearMonth.of(2025, 9)) { it.dayOfMonth <= 2 })
+    }
+
+    @Test fun aNameSpeltTwoWaysIsOneTag() {
+        val t = Txn("t", "a", java.time.LocalDate.of(2025, 9, 1), "ACH D- BAJAJFINANCE BAJAJFIN", "r", -100, 0, 1)
+        org.junit.Assert.assertEquals(listOf("bajajfinance"), Categories.of(t, "x", emptyMap(), emptyMap()).tags.filter { it.startsWith("bajaj") })
     }
 }

@@ -2,13 +2,13 @@ package com.jithintm.sift.ui
 
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
-import android.content.Intent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -33,6 +33,7 @@ fun DetailScreen(model: AppModel, screen: Screen.Detail) {
     var splitting by remember(item.id) { mutableStateOf(false) }
     var lending by remember(item.id) { mutableStateOf(false) }
     var refunding by remember(item.id) { mutableStateOf(false) }
+    var more by remember(item.id) { mutableStateOf(item.outside || item.trip != null || Goals.payments(model.view.goals, listOf(item), model.view.goalOf).isNotEmpty()) }
     // Read the newest text on the way out, not the state that existed when the screen opened.
     val latest by rememberUpdatedState(note)
     DisposableEffect(item.id) { onDispose { model.setNote(item.id, latest.trim()) } }
@@ -47,7 +48,7 @@ fun DetailScreen(model: AppModel, screen: Screen.Detail) {
                 Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
                     Text((if (t.amount > 0) "+ " else "− ") + rupees(kotlin.math.abs(t.amount), true),
                         style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold, color = if (t.amount > 0) inColor else MaterialTheme.colorScheme.onSurface)
-                    Text(item.payee, color = soft)
+                    Text(item.payee + if (t.amount < 0) " ›" else "", color = soft, modifier = if (t.amount < 0) Modifier.clickable { model.open(Screen.Subject(item.payee, true)) } else Modifier)
                     Pick(item.category, model.view.categories, title = "Category") {
                         val c = model.view.categories[it]
                         if (c == Categories.LENT && t.amount < 0) lending = true else model.setCategory(listOf(item.id), c, always)
@@ -59,22 +60,12 @@ fun DetailScreen(model: AppModel, screen: Screen.Detail) {
                 }
             }
             Box16 {
-                Pair2(if (t.amount > 0) "Received in" else "Paid from", model.view.accounts.firstOrNull { it.key == item.accountKey }?.label ?: when (t.account.substringBefore(':')) { GPay.WALLET -> "UPI Lite"; GPay.CARD -> "Card, via Google Pay"; "CARD" -> "Card ··${t.account.substringAfter(':')}"; else -> t.account })
+                Pair2(if (t.amount > 0) "Received in" else "Paid from", model.view.accounts.firstOrNull { it.key == item.accountKey }?.label ?: when (t.account.substringBefore(':')) { GPay.WALLET -> "UPI Lite"; GPay.CARD -> "Card, via Google Pay"; "CARD" -> "Card ··${t.account.substringAfter(':')}"; else -> t.account }, onClick = if (t.amount < 0) ({ model.account = item.accountKey; model.tab(Screen.Spends) }) else null)
                 Pair2("On", day(t.date) + if (t.time >= 0) ", ${clockTime(t.time)}" else "")
                 // Google Pay gives no balance.
                 if (!GPay.own(t.account)) Pair2("Balance after", rupees(t.balance, true))
                 Note(t.narration)
                 if (t.ref.isNotEmpty()) Note("Ref ${t.ref}")
-            }
-            if (model.view.goals.isNotEmpty() && item.txn.amount < 0) Box16 {
-                val goals = model.view.goals
-                val current = Goals.payments(goals, listOf(item), model.view.goalOf).keys.firstOrNull()
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Savings goal", Modifier.weight(1f), color = soft)
-                    Pick(goals.firstOrNull { it.id == current }?.name ?: "None", listOf("None") + goals.map { it.name }, title = "Savings goal") {
-                        model.setGoal(item, if (it == 0) "" else goals[it - 1].id)
-                    }
-                }
             }
             if (t.amount < 0 && item.category == Categories.LENT) Box16 {
                 Label("Loan")
@@ -101,8 +92,19 @@ fun DetailScreen(model: AppModel, screen: Screen.Detail) {
                     FilledTonalButton({ lending = true }) { Text("Lent to a friend") }
                 }
             }
-            Box16 {
-                if (t.amount < 0) {
+            if (t.amount < 0) Box16 {
+                Soft(if (more) "Less" else "More", { more = !more })
+                if (more) {
+                    if (model.view.goals.isNotEmpty()) {
+                        val goals = model.view.goals
+                        val current = Goals.payments(goals, listOf(item), model.view.goalOf).keys.firstOrNull()
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Savings goal", Modifier.weight(1f), color = soft)
+                            Pick(goals.firstOrNull { it.id == current }?.name ?: "None", listOf("None") + goals.map { it.name }, title = "Savings goal") {
+                                model.setGoal(item, if (it == 0) "" else goals[it - 1].id)
+                            }
+                        }
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) { Text("Outside budget"); Note("Still counts as spent") }
                         Flip(item.outside) { model.setOutside(listOf(item.id), it) }
@@ -112,6 +114,11 @@ fun DetailScreen(model: AppModel, screen: Screen.Detail) {
                         val trips = model.view.trips
                         Pick(item.trip?.name ?: "None", listOf("None") + trips.map { it.name }) { model.setTrip(listOf(item.id), if (it == 0) null else trips[it - 1].id) }
                     }
+                    item.trip?.let { trip -> Soft("Open ${trip.name}", { model.open(Screen.Trip(trip.id)) }) }
+                }
+            }
+            if (t.amount > 0 || item.refunded > 0 || item.covered > 0) Box16 {
+                if (t.amount < 0) {
                     if (item.refunded > 0) Pair2("Refunded", rupees(item.refunded, true), inColor)
                     if (item.covered > 0) Pair2("Card payments listed one by one", rupees(item.covered, true))
                 } else {
@@ -154,7 +161,7 @@ private fun SplitDialog(item: Item, known: List<String>, rule: SplitRule?, save:
     var repeats by remember { mutableStateOf(rule != null) }
     val owing = item.shares.filter { !it.paid }
     val total = -item.txn.amount
-    val open = total - item.shares.filter { it.paid }.sumOf { it.amount }
+    val open = (total - item.shares.filter { it.paid }.sumOf { it.amount } - item.refunded - item.covered).coerceAtLeast(0)
     fun plain(paise: Long) = "${paise / 100}" + if (paise % 100 != 0L) ".${(paise % 100).toString().padStart(2, '0')}" else ""
     var names by remember { mutableStateOf(owing.joinToString("") { "${it.person}, " }) }
     var mode by remember { mutableStateOf(if (owing.isEmpty()) Split.Mode.EQUAL else Split.Mode.AMOUNT) }
@@ -210,13 +217,4 @@ private fun SplitDialog(item: Item, known: List<String>, rule: SplitRule?, save:
             }
         }
     }
-}
-
-/** Opens the share sheet; nothing is sent until the user picks an app and sends it. */
-fun reminderIntent(debt: Debt, upi: String = ""): Intent {
-    val lines = debt.shares.filter { !it.second.paid }
-        .joinToString("\n") { (item, share) -> "${rupees(share.amount, true)} ${if (item.category == Categories.LENT) "lent" else "for ${item.payee}"} on ${day(item.txn.date)}" }
-    // The link opens a page that hands over to a UPI app; what follows "#" is never sent to a server.
-    val pay = if (upi.isEmpty()) "" else "\n\nPay to UPI ID: $upi\nOr open: https://jithintm.github.io/sift/pay/#pa=${android.net.Uri.encode(upi)}&am=${debt.owed / 100}.${(debt.owed % 100).toString().padStart(2, '0')}"
-    return Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Hi ${debt.person}, you owe me ${rupees(debt.owed, true)}:\n$lines$pay")
 }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -34,7 +35,7 @@ fun GoalsScreen(model: AppModel) {
     val view = model.view
     var editing by remember { mutableStateOf<Goal?>(null) }
     var adding by remember { mutableStateOf(false) }
-    var open by remember { mutableStateOf<String?>(null) }
+    var open by rememberSaveable { mutableStateOf<String?>(null) }
     val payments = Goals.payments(view.goals, view.items, view.goalOf)
     val today = model.today()
     Column(Modifier.fillMaxSize()) {
@@ -76,6 +77,7 @@ private fun GoalSheet(model: AppModel, goal: Goal?, close: () -> Unit) {
     var by by remember { mutableStateOf(goal?.by) }
     var payees by remember { mutableStateOf(goal?.payees.orEmpty()) }
     var picking by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
     val taken = model.view.goals.filter { it.id != goal?.id }.flatMap { it.payees }.toSet()
     val repeating = (model.view.recurring.map { it.payee }.distinct() + payees).distinct().filter { it !in taken }
     val money = parseMoney(target)
@@ -96,9 +98,10 @@ private fun GoalSheet(model: AppModel, goal: Goal?, close: () -> Unit) {
             Label("Repeating payments that fill it from now on")
             Chips { repeating.forEach { p -> Choice(p, p in payees) { payees = if (p in payees) payees - p else payees + p } } }
         }
-        if (goal != null) Soft({ model.deleteGoal(goal.id); close() }) { Text("Delete goal") }
+        if (goal != null) Soft({ deleting = true }) { Text("Delete goal") }
     }
     if (picking) DatesSheet(by ?: model.today(), by ?: model.today(), { from, _ -> by = from }) { picking = false }
+    if (deleting && goal != null) Ask("Delete ${goal.name}?", "Only the goal is removed. Its payments stay.", "Delete", { model.deleteGoal(goal.id); close() }) { deleting = false }
 }
 
 @Composable
@@ -148,6 +151,7 @@ private fun WorthSheet(model: AppModel, old: Worth?, close: () -> Unit) {
     var name by remember { mutableStateOf(old?.name.orEmpty()) }
     var value by remember { mutableStateOf(plain(old?.value ?: 0)) }
     var loan by remember { mutableStateOf(old?.loan ?: false) }
+    var deleting by remember { mutableStateOf(false) }
     val money = parseMoney(value)
     Sheet(if (old == null) "Add an asset or loan" else "Update ${old.name}", "Save", name.isNotBlank() && money != null, {
         model.saveWorth(Worth(name.trim().replace("|", " "), model.today(), money!!, loan)); close()
@@ -157,8 +161,15 @@ private fun WorthSheet(model: AppModel, old: Worth?, close: () -> Unit) {
             Field(name, { name = it }, label = "Name, such as PPF or car loan")
         }
         Field(value, { value = it }, label = "Worth today, rupees", keyboard = number)
-        if (old != null) Soft({ model.deleteWorth(old.name); close() }) { Text("Delete, with its history") }
+        // EMIs paid to a lender named in the loan. Part of each is interest, so the value is left for you to set.
+        if (old != null && old.loan) {
+            val words = old.name.lowercase().split(" ").filter { it.length >= 4 && it != "loan" }
+            val paid = model.view.items.filter { i -> i.category == "EMI & loans" && i.txn.date.isAfter(old.day) && words.any { it in i.payee.lowercase() } }
+            if (paid.isNotEmpty()) Note("${rupees(paid.sumOf { -it.txn.amount })} in EMIs since you set this on ${shortDay(old.day)}. Part of that is interest, so check your loan statement.")
+        }
+        if (old != null) Soft({ deleting = true }) { Text("Delete, with its history") }
     }
+    if (deleting && old != null) Ask("Delete ${old.name}?", "Its history goes with it.", "Delete", { model.deleteWorth(old.name); close() }) { deleting = false }
 }
 
 @Composable

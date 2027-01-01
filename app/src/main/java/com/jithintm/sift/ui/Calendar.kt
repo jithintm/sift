@@ -11,6 +11,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -62,8 +64,16 @@ fun CalendarScreen(model: AppModel) {
                                     val list = byDay[d].orEmpty()
                                     val spent = list.sumOf { it.spend }
                                     val income = list.sumOf { it.income }
+                                    val label = buildList {
+                                        add(d.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM")))
+                                        if (spent > 0) add("spent ${rupees(spent)}")
+                                        if (income > 0) add("received ${rupees(income)}")
+                                        if (d in billDays) add("bill due")
+                                        if (!hasData(d)) add("no statement")
+                                    }.joinToString(", ")
                                     Surface(
-                                        onClick = { picked = d }, modifier = Modifier.weight(1f).height(54.dp), shape = RoundedCornerShape(8.dp),
+                                        onClick = { picked = d }, shape = RoundedCornerShape(8.dp),
+                                        modifier = Modifier.weight(1f).heightIn(min = 54.dp).semantics { contentDescription = label },
                                         color = when {
                                             d == chosen -> MaterialTheme.colorScheme.primaryContainer
                                             !hasData(d) -> MaterialTheme.colorScheme.surfaceContainerHighest
@@ -100,9 +110,9 @@ fun CalendarScreen(model: AppModel) {
 }
 
 @Composable
-private fun BillCard(model: AppModel, bill: Bill, remove: (() -> Unit)? = null) {
+private fun BillCard(model: AppModel, bill: Bill, onLong: (() -> Unit)? = null) {
     val r = model.view.recurring.firstOrNull { it.payee == bill.payee && it.amount == bill.amount }
-    Box16(onClick = remove) {
+    Box16(Modifier.combinedClickableOnce({ model.open(Screen.Subject(bill.payee, true)) }, onLong)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(bill.payee, fontWeight = FontWeight.SemiBold)
@@ -145,7 +155,7 @@ fun BillsScreen(model: AppModel) {
             if (view.recurring.isEmpty()) item { Note("Payments that repeat appear here after two or three months of statements.") }
             else if (shown.isEmpty()) item { Note("Nothing here.") }
             items(shown) { b -> BillCard(model, b) { removing = b.payee } }
-            if (shown.isNotEmpty()) item { Note("Tap one to remove it if it is not a bill. Dates are estimated from past payments.") }
+            if (shown.isNotEmpty()) item { Note("Long-press a bill to remove it if it is not one. Dates are estimated from past payments.") }
         }
     }
     removing?.let { p -> Ask("Not a bill?", "Stop treating $p as a repeating payment.", "Remove", { model.notABill(p) }) { removing = null } }

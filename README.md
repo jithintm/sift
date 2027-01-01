@@ -30,10 +30,10 @@ Overlapping statements are fine: a payment already saved is not added again.
 - Calendar, date filters, search, cash flow, balance history and net worth.
 - A recap with your spending habits, biggest and repeating payments, and a page for each category and place.
 - Budgets (with rollover or one flexible number), alerts, bill and card due reminders, and savings goals.
-- Splits (equally, by percent or by amount, also repeating) and loans, with who owes you what and a UPI payment link.
+- Splits (equally, by percent or by amount, also repeating) and loans, with who owes you what, sent as a paper-style bill image with a UPI payment link.
 - Trips or events with their own totals and settle-up.
 - Your own category groups, pictures and order, and a Home screen arranged the way you like.
-- Several accounts and profiles, dark mode, eight colour themes and app icons, app lock and a home screen widget.
+- Several accounts and profiles, dark mode, eight colour themes and app icons, app lock and three home screen widgets.
 - A statement folder that lists just your PDFs, and "Share to Sift" from other apps.
 - Password-locked backups and CSV export.
 - Optional end-to-end encrypted sync across your phones, and profiles shared with a partner.
@@ -57,7 +57,7 @@ release tagged `v<versionName>` with the APK and **Set as a pre-release** ticked
 
 Statements are read on the phone; PDFs and passwords never leave it. The app connects to GitHub to
 look for updates, and to Google Firebase only if you sign in to sync. Synced data is encrypted on the
-phone before it is sent.
+phone before it is sent. Details are in [PRIVACY.md](PRIVACY.md).
 
 ## Building
 

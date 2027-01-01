@@ -13,7 +13,7 @@ object Resolve {
         val trips = all.flatMap { it.trips }.associateBy { it.id }
         val amounts = all.flatMap { it.txns }.associate { it.id to it.amount }
         val links = all.fold(emptyMap<String, String>()) { m, x -> m + x.refunds }.filter { (credit, debit) -> credit in amounts && debit in amounts }
-        val refunded = links.entries.groupBy({ it.value }, { amounts.getValue(it.key) }).mapValues { it.value.sum() }
+        val refunded = links.entries.groupBy({ it.value }, { amounts.getValue(it.key) }).mapValues { (debit, back) -> back.sum().coerceAtMost((-amounts.getValue(debit)).coerceAtLeast(0)) }
         val wallet = all.flatMap { it.spans }.filter { it.account.startsWith("${GPay.WALLET}:") }
         val covered = GPay.covered(s.txns, s.spans)
         return Ledger.ordered(s.txns).asReversed().map { t ->

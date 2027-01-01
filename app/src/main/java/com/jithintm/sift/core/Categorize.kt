@@ -113,7 +113,9 @@ object Categories {
         val w = words(t.narration)
         val mine = own.entries.filter { matches(it.key.lowercase(), w) }
         val builtInHit = keywords.filter { matches(it.first, w) }
-        val tags = (mine.map { it.key.lowercase() } + builtInHit.map { it.first }).distinct().take(3)
+        val found = (mine.map { it.key.lowercase() } + builtInHit.map { it.first }).distinct()
+        // "bajajfin" and "bajajfinance" are one name; the longer spelling stands for both.
+        val tags = found.filterNot { a -> a !in own && found.any { it != a && it.startsWith(a) } }.take(3)
         val up = t.narration.uppercase()
         val out = t.amount < 0
         val category = rules[payee]

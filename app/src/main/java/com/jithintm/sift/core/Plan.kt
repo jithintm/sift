@@ -11,7 +11,7 @@ data class CardDue(val account: String, val amount: Long, val date: LocalDate, v
 }
 
 /** What is free to spend until the next salary: balances less what is already spoken for. */
-data class Free(val amount: Long, val until: LocalDate, val asOf: LocalDate, val bills: Long, val cards: Long)
+data class Free(val amount: Long, val until: LocalDate, val asOf: LocalDate, val bills: Long, val cards: Long, val goals: Long = 0)
 
 /** A month's budget with the fixed costs set aside. */
 data class Flex(val budget: Long, val fixedPaid: Long, val fixedDue: Long, val spent: Long) {
@@ -60,6 +60,16 @@ object Plan {
         val cards = dues.filter { !it.paid && it.date.isAfter(asOf) && it.date.isBefore(payday) }.sumOf { it.amount }
         return Free(balances - bills - cards, payday, asOf, bills, cards)
     }
+
+    /** What the dated savings goals need set aside this month, less what is already saved for them. */
+    fun goalsDue(goals: List<Goal>, items: List<Item>, goalOf: Map<String, String>, today: LocalDate): Long {
+        val payments = Goals.payments(goals, items, goalOf)
+        return goals.sumOf { Goals.needed(it, Goals.saved(it, payments[it.id].orEmpty()), today) ?: 0L }
+    }
+
+    /** [free] with the savings [goals] set aside first. Unchanged when there is nothing to set aside. */
+    fun setAside(free: Free, goals: Long): Free =
+        if (goals <= 0) free else free.copy(amount = free.amount - goals, goals = goals)
 
     /** Fixed costs are repeating payments and whatever is in a category marked fixed. */
     fun flex(budget: Long, month: YearMonth, items: List<Item>, recurring: List<Recurring>, coverage: Coverage, fixed: Set<String>): Flex {

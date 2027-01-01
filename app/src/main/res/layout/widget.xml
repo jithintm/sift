@@ -7,5 +7,6 @@
     </LinearLayout>
     <TextView android:id="@+id/spent" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#111614" android:textSize="32sp" android:fontFamily="sans-serif-medium" android:textStyle="bold" android:maxLines="1" android:includeFontPadding="false" android:text="₹—" />
     <TextView android:id="@+id/detail" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:textColor="#B3111614" android:textSize="12sp" android:maxLines="2" android:text="Budget left and next bill" />
+    <TextView android:id="@+id/next" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textColor="#B3111614" android:textSize="12sp" android:maxLines="1" android:visibility="gone" android:text="Next bill" />
     <ImageView android:id="@+id/chart" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="8dp" android:scaleType="fitEnd" android:src="@drawable/widget_sample" android:contentDescription="Spending over the last six months" />
 </LinearLayout>
