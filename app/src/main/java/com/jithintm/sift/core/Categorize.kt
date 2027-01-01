@@ -89,6 +89,10 @@ object Categories {
         Regex("^RFX |^\\w+BTT\\w* ?DPO|DPO\\d+ [SCI]GST", RegexOption.IGNORE_CASE) to ("Forex charges" to "Charges"),
     )
 
+    /** Wordings banks use for what they take themselves. */
+    private val fee = Regex("\\b(CHG|CHGS|CHRG|CHRGS|(ANNUAL|LATE|JOINING|RENEWAL|LATE PAYMENT) FEES?|MARKUP|PENALTY|PENAL)\\b", RegexOption.IGNORE_CASE)
+    /** Rows the user raised by paying someone, where the same words mean a school's or a shop's fee. */
+    private val paidSomeone = Regex("^(UPI|IMPS|NEFT|RTGS|POS)\\b", RegexOption.IGNORE_CASE)
     private val cardBill = Regex("^CC ?[\\dXx]{8,}.*AUTOPAY|CRED[ .-]?CLUB|CREDIT ?CARD|BILLDESK.*CARD", RegexOption.IGNORE_CASE)
     /** A payment that settles a credit card. */
     fun isCardBill(narration: String) = cardBill.containsMatchIn(narration)
@@ -124,6 +128,8 @@ object Categories {
             ?: when {
                 !out && "SALARY" in up -> "Salary"
                 !out && ("INTEREST" in up || "INT.PD" in up) -> "Interest"
+                // Before the cash rule: "ATM decline chg" takes no cash out.
+                out && !paidSomeone.containsMatchIn(t.narration) && fee.containsMatchIn(t.narration) -> "Charges"
                 out && w.any { it == "atm" || it == "atw" || it == "nwd" || it == "eaw" || it == "awb" } -> "Cash"
                 out && ("CHARGE" in up || "CHGS" in up) -> "Charges"
                 else -> builtInHit.firstOrNull()?.second

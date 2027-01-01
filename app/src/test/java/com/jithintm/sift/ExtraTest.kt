@@ -84,6 +84,33 @@ class LeaksTest {
         assertTrue("stopped", Leaks.autopays(emptyList(), items, on.plusMonths(6)).isEmpty())
     }
 
+    @Test fun aCardBillIsNeitherAutopayNorDearer() {
+        val n = "CC 000000000000 AUTOPAY SI-TAD"
+        val items = listOf(dated("a", 2, -5000_00, Plan.CARD_BILL, narration = n), dated("b", 1, -5000_00, Plan.CARD_BILL, narration = n),
+            dated("c", 0, -9000_00, Plan.CARD_BILL, narration = n))
+        assertTrue(Leaks.autopays(emptyList(), items, on).isEmpty())
+        assertTrue(Leaks.creep(emptyList(), items, on).isEmpty())
+    }
+
+    @Test fun aBillThatAlwaysVariesHasNotRisen() {
+        val items = listOf(500, 800, 900).mapIndexed { i, r -> dated("v$i", 2L - i, -r * 100L, "Power", narration = "ACH D- POWER") }
+        assertTrue(Leaks.creep(emptyList(), items, on).isEmpty())
+    }
+
+    @Test fun bankFeeWordings() {
+        fun category(narration: String) = Categories.of(Txn("t", "a", on, narration, "r", -100_00, 0), "x", emptyMap(), emptyMap()).category
+        for (n in listOf("DEBIT CARD ANNUAL FEE", "ATM DECLINE CHG", "LATE PAYMENT FEE", "MIN BAL PENALTY")) assertEquals(n, "Charges", category(n))
+        assertNotEquals("Charges", category("UPI-SAMPLE SCHOOL-school@oksbi-ANNUAL FEE"))
+    }
+
+    @Test fun aLikelyRefundIsOffered() {
+        val bought = paid("a", amount = -1299_00, payee = "Amazon")
+        val back = paid("b", amount = 1299_00, payee = "Amazon Refunds", date = on.plusDays(5), category = "Other")
+        val other = paid("c", amount = 50_00, payee = "Someone", date = on.plusDays(5))
+        val early = paid("d", amount = 1299_00, date = on.minusDays(1))
+        assertEquals(listOf("b"), Leaks.candidates(bought, listOf(bought, back, other, early)).map { it.id })
+    }
+
     @Test fun aPlaceThatGotDearer() {
         val visits = (0L..2L).map { dated("n$it", it, -240_00) } + (3L..5L).map { dated("o$it", it, -200_00) }
         assertEquals(listOf(Leaks.Creep("Cafe", 200_00, 240_00, null)), Leaks.creep(emptyList(), visits, on))

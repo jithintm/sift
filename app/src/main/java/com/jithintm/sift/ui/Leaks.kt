@@ -42,6 +42,9 @@ fun LeaksScreen(model: AppModel) {
                     waiting.forEach { i ->
                         val days = ChronoUnit.DAYS.between(i.txn.date, today)
                         Pair2("${i.payee} · paid $days days ago", rupees(-i.txn.amount)) { open(i) }
+                        Leaks.candidates(i, view.items).forEach { c ->
+                            Soft("This is it: ${rupees(c.txn.amount)} from ${c.payee}, ${shortDay(c.txn.date)}", { model.linkRefund(c.id, i.id) })
+                        }
                     }
                     if (waiting.isNotEmpty() && end.isBefore(today)) Note("Statements go up to ${day(end)}. A refund since then shows after the next one.")
                 }
