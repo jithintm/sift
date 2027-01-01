@@ -569,4 +569,21 @@ class MoneyTest {
         val gaps = History.gaps(txns) { _, d -> d.dayOfMonth <= 2 || d.dayOfMonth >= 5 }
         org.junit.Assert.assertEquals(setOf(day(3), day(4)), gaps)
     }
+
+    @Test fun groupsRollUpThroughLevelsAndSurviveALoop() {
+        val parents = mapOf("Sushi" to "Food", "Food" to "Essentials")
+        org.junit.Assert.assertEquals("Essentials", Groups.top("Sushi", parents))
+        org.junit.Assert.assertEquals("Rent", Groups.top("Rent", parents))
+        org.junit.Assert.assertEquals(listOf("a", "b"), Groups.chain("a", mapOf("a" to "b", "b" to "a")))
+    }
+
+    @Test fun homeKeepsTheSavedOrderAndAddsNewCards() {
+        val order = HomeCards.order(listOf("latest", "gone", "month", "latest"))
+        org.junit.Assert.assertEquals(listOf("latest", "month", "accounts"), order.take(3))
+        org.junit.Assert.assertEquals(HomeCards.all.size, order.size)
+    }
+
+    @Test fun aSavedOrderKeepsNewEntriesAtTheEnd() {
+        org.junit.Assert.assertEquals(listOf("c", "a", "b"), arrange(listOf("c", "x", "c"), listOf("a", "b", "c")))
+    }
 }

@@ -63,7 +63,7 @@ object Insights {
 
     /** A category's spend counted against budgets, including the subcategories under it. */
     fun used(items: List<Item>, category: String, parents: Map<String, String>): Long =
-        items.filter { it.category == category || parents[it.category] == category }.sumOf { it.budgeted }
+        items.filter { category in Groups.chain(it.category, parents) }.sumOf { it.budgeted }
 
     private fun median(v: List<Long>) = v.sorted()[v.size / 2]
 

@@ -38,6 +38,9 @@ private fun draw(context: Context, manager: AppWidgetManager, ids: IntArray) {
     val (prefs, view) = load(context)
     val remote = RemoteViews(context.packageName, R.layout.widget)
     val end = view.coverage.end
+    remote.setInt(R.id.widget, "setBackgroundResource",
+        listOf(R.drawable.widget_back_0, R.drawable.widget_back_1, R.drawable.widget_back_2, R.drawable.widget_back_3)[prefs.palette.coerceIn(0, 3)])
+    remote.setViewVisibility(R.id.bar, android.view.View.GONE)
     // With app lock on, amounts must not be readable from the home screen.
     if (prefs.lock || end == null) {
         remote.setTextViewText(R.id.month, "Sift")
@@ -47,10 +50,14 @@ private fun draw(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val month = YearMonth.from(end)
         val totals = Insights.totals(view.items, view.coverage, month)
         val next = (0L..1L).flatMap { Insights.bills(view.recurring, view.coverage, month.plusMonths(it), LocalDate.now()) }.firstOrNull { it.due == Due.UPCOMING }
-        remote.setTextViewText(R.id.month, month.month.name.lowercase().replaceFirstChar(Char::uppercase))
-        remote.setTextViewText(R.id.spent, rupees(totals.spent) + " spent")
+        remote.setTextViewText(R.id.month, "Spent in " + month.month.name.lowercase().replaceFirstChar(Char::uppercase))
+        remote.setTextViewText(R.id.spent, rupees(totals.spent))
+        view.limit("Total", month)?.takeIf { it > 0 }?.let { limit ->
+            remote.setViewVisibility(R.id.bar, android.view.View.VISIBLE)
+            remote.setProgressBar(R.id.bar, 1000, (totals.budgeted * 1000 / limit).coerceIn(0, 1000).toInt(), false)
+        }
         remote.setTextViewText(R.id.detail, listOfNotNull(
-            view.budgets["Total"]?.let { "${rupees((it - totals.budgeted))} left in budget" },
+            view.limit("Total", month)?.let { if (it >= totals.budgeted) "${rupees(it - totals.budgeted)} left in budget" else "${rupees(totals.budgeted - it)} over budget" },
             next?.let { "Next: ${it.payee} ${rupees(it.amount)} on ${it.date.dayOfMonth}/${it.date.monthValue}" },
             "Data up to ${end.dayOfMonth}/${end.monthValue}/${end.year}",
         ).joinToString("\n"))

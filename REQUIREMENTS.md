@@ -53,3 +53,11 @@ Manual cash entry, salary-day month, PhonePe statements, SMS, bank linking, inve
 - Tapping the total balance opens its history (1M, 3M, 6M, 1Y, All), with no line across days no statement covers.
 - A month can be picked from the month name, not only stepped to.
 - People who have paid up leave the Owes me list, and can still be shown.
+- Categories can be dragged into any order, which is the order they are offered in.
+- Money flow is one bar (spent, invested, saved), not a flow diagram: phone screens are narrow. Every screen
+  is designed for a phone and should stay uncluttered.
+
+## Asked 2027-01-01, next
+- More colour themes, a choice of app icon, and a compact list view.
+- Deeper insights: what changed, category trend, top places, day and time patterns, biggest payments, yearly
+  cost of subscriptions, and a page of its own for each category and place.

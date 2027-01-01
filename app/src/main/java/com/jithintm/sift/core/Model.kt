@@ -70,6 +70,8 @@ class Snapshot(records: Collection<Record>) {
     val aliases = values(Kind.ALIAS)
     /** Categories the user added, name to parent ("" for none). */
     val categories = of(Kind.CATEGORY).associate { it.id to it.str("parent") }
+    /** Pictures picked for categories, name to icon key. */
+    val icons = of(Kind.CATEGORY).filter { it.str("icon").isNotEmpty() }.associate { it.id to it.str("icon") }
     val budgets = of(Kind.BUDGET).associate { it.id to it.long("v") }.filterValues { it > 0 }
     val rolls = of(Kind.BUDGET).filter { "since" in it.body }.associate { it.id to Roll(Budgets.monthAt(it.long("since")), it.long("carry")) }
     val trips = of(Kind.TRIP).map {

@@ -1,5 +1,7 @@
 package com.jithintm.sift.ui
 
+import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Category
 import androidx.compose.ui.text.font.FontWeight
 import android.Manifest
 import android.app.KeyguardManager
@@ -51,10 +53,8 @@ fun SettingsScreen(model: AppModel, applyWindowFlags: () -> Unit) {
     var picked by remember { mutableStateOf<ByteArray?>(null) }
     var word by remember { mutableStateOf("") }
     var wordCategory by remember { mutableStateOf("Food") }
-    var newCategory by remember { mutableStateOf(false) }
     var showRules by remember { mutableStateOf(false) }
     var findRule by remember { mutableStateOf("") }
-    var parent by remember { mutableStateOf("") }
 
     fun write(uri: android.net.Uri, bytes: () -> ByteArray, done: String) = scope.launch {
         val data = bytes()
@@ -114,12 +114,7 @@ fun SettingsScreen(model: AppModel, applyWindowFlags: () -> Unit) {
                 Option("Export CSV for Excel", { saveCsv.launch("expenses.csv") }, sub = model.viewName, icon = Icons.Default.TableChart)
             }
             Box16 {
-                Label("Categories")
-                model.view.custom.forEach { (name, of) -> Pair2(if (of.isEmpty()) name else "$of / $name", "Remove", accent) { model.setCategoryDef(name, null) } }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Pick("Under: ${parent.ifEmpty { "nothing" }}", listOf("No parent") + Categories.builtIn, title = "Put the new category under") { parent = if (it == 0) "" else Categories.builtIn[it - 1] }
-                    Soft("Add category", { newCategory = true })
-                }
+                Option("Categories and groups", { model.open(Screen.Categories) }, sub = "Pictures, groups and your own", icon = Icons.Default.Category)
             }
             Box16 {
                 Label("Auto-tag words")
@@ -139,6 +134,9 @@ fun SettingsScreen(model: AppModel, applyWindowFlags: () -> Unit) {
                 Label("Look")
                 Chips { listOf("system" to "Phone setting", "light" to "Light", "dark" to "Dark").forEach { (k, v) -> Choice(v, model.dark == k) { model.changeDark(k) } } }
                 Chips { palettes.forEachIndexed { i, p -> Choice(p.name, model.palette == i) { model.changePalette(i) } } }
+                var arranging by remember { mutableStateOf(false) }
+                Option("Home cards", { arranging = true }, sub = "Choose and order", icon = Icons.Default.Dashboard)
+                if (arranging) HomeCardsPanel(model) { arranging = false }
             }
             VersionCard(model)
         }
@@ -152,7 +150,6 @@ fun SettingsScreen(model: AppModel, applyWindowFlags: () -> Unit) {
             }
         }
     }
-    if (newCategory) AskText("New category", "Name", save = { if (it !in Categories.builtIn) model.setCategoryDef(it, parent) }) { newCategory = false }
     if (asking) AskText("Lock the backup", "Password, 6 or more characters", secret = true, valid = { it.length >= 6 },
         note = "If you forget it, the backup cannot be opened.", save = { backupPassword = it; saveBackup.launch("expenses-backup.sift") }) { asking = false }
     picked?.let { bytes ->

@@ -29,8 +29,13 @@ class View(
     val goals: List<Goal> = emptyList(),
     val goalOf: Map<String, String> = emptyMap(),
     val worth: List<Worth> = emptyList(),
+    val icons: Map<String, String> = emptyMap(),
+    /** The order categories were put in on this phone, if any. */
+    val categoryOrder: List<String> = emptyList(),
 ) {
-    val categories: List<String> = Categories.builtIn + custom.keys.filter { it !in Categories.builtIn }.sorted()
+    val categories: List<String> = arrange(categoryOrder, Categories.builtIn + custom.keys.filter { it !in Categories.builtIn }.sorted())
+    /** Group names that are not categories themselves, which can still have a budget. */
+    val groups: List<String> = custom.values.filter { it.isNotEmpty() && it !in categories }.distinct().sorted()
     val recurring: List<Recurring> by lazy { Insights.recurring(items, coverage, notBills) }
 
     /** What is free until the next salary, when there is enough to say. */
@@ -53,7 +58,7 @@ class View(
     fun limit(name: String, month: YearMonth): Long? = budgets[name]?.let { it + carry(name, month) }
 
     companion object {
-        fun of(view: String, profiles: List<Profile>, records: Map<String, Map<String, Record>>): View {
+        fun of(view: String, profiles: List<Profile>, records: Map<String, Map<String, Record>>, categoryOrder: List<String> = emptyList()): View {
             val shown = profiles.filter { view == TOGETHER || it.id == view }
             val snaps = shown.associate { it.id to Snapshot(records[it.id].orEmpty().values) }
             // A joint account uploaded into two profiles has the same ids in both: count it once.
@@ -74,7 +79,7 @@ class View(
                 merged { it.words }, merged { it.rules }, merged { it.aliases }, merged { it.categories },
                 snaps.values.flatMap { it.notBills }.toSet(), own?.rolls.orEmpty(), merged { it.splitRules }, snaps.values.flatMap { it.fixed }.toSet(), Plan.cardDues(items, spans),
                 snaps.values.flatMap { it.goals }.distinctBy { it.id }.sortedBy { it.name.lowercase() }, merged { it.goalOf },
-                snaps.values.flatMap { it.worth })
+                snaps.values.flatMap { it.worth }, merged { it.icons }, categoryOrder)
         }
     }
 }
@@ -90,7 +95,7 @@ class Library(private val db: Db, val device: String) {
         private set
     val records: MutableMap<String, MutableMap<String, Record>> = db.records().toMutableMap()
 
-    fun view(view: String) = View.of(view, profiles, records)
+    fun view(view: String, categoryOrder: List<String> = emptyList()) = View.of(view, profiles, records, categoryOrder)
 
     private fun stamp(old: Record?) = maxOf(System.currentTimeMillis(), (old?.updated ?: 0) + 1)
 

@@ -34,6 +34,7 @@ val listGap = Arrangement.spacedBy(10.dp)
 @Composable
 fun HomeScreen(model: AppModel, add: () -> Unit) {
     var switching by remember { mutableStateOf(false) }
+    var arranging by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<com.jithintm.sift.data.Account?>(null) }
     renaming?.let { a -> AskText("Name this account", "Name", a.info.name, allowEmpty = true, save = { model.renameAccount(a, it) }) { renaming = null } }
     val view = model.view
@@ -62,54 +63,68 @@ fun HomeScreen(model: AppModel, add: () -> Unit) {
         LazyColumn(contentPadding = listPadding, verticalArrangement = listGap) {
             if (model.updater.release != null) item { UpdateCard(model) }
             item { Balance(model, add) { renaming = it } }
-            if (view.accounts.size > 1) item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(view.accounts, key = { it.key }) { a ->
-                        Box16(if (view.accounts.size == 1) Modifier.fillParentMaxWidth() else Modifier.width(220.dp), onClick = { model.account = a.key; model.tab(Screen.Spends) }) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Note(a.label)
-                                    Text(rupees(a.balance), style = MaterialTheme.typography.titleLarge)
-                                    Note("as of ${day(a.asOf)}")
+            HomeCards.order(model.homeOrder).filterNot { it in model.homeHidden }.forEach { card ->
+                when (card) {
+                    "accounts" -> {
+                    if (view.accounts.size > 1) item {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(view.accounts, key = { it.key }) { a ->
+                                Box16(if (view.accounts.size == 1) Modifier.fillParentMaxWidth() else Modifier.width(220.dp), onClick = { model.account = a.key; model.tab(Screen.Spends) }) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Note(a.label)
+                                            Text(rupees(a.balance), style = MaterialTheme.typography.titleLarge)
+                                            Note("as of ${day(a.asOf)}")
+                                        }
+                                        IconButton({ renaming = a }) { Icon(Icons.Default.Edit, "Rename", tint = soft) }
+                                    }
                                 }
-                                IconButton({ renaming = a }) { Icon(Icons.Default.Edit, "Rename", tint = soft) }
                             }
                         }
                     }
-                }
-            }
-            item { MonthCard(model) }
-            view.free(model.today())?.let { free -> item { FreeCard(free, model.today()) } }
-            item { GoalsCard(model) }
-            item { WorthCard(model) }
-            view.cardDues.filter { !it.paid && !it.date.isBefore(model.today()) }.forEach { due ->
-                item {
-                    Box16(onClick = { model.open(Screen.Bills) }) {
-                        Pair2("Card ··${due.digits} bill · due ${shortDay(due.date)}", rupees(due.amount))
-                        val held = view.accounts.sumOf { it.balance }
-                        if (view.accounts.isNotEmpty() && held < due.amount) Note("Your last known balance is ${rupees(held)}.", bad)
+                    }
+                    "month" -> item { MonthCard(model) }
+                    "free" -> view.free(model.today())?.let { free -> item { FreeCard(free, model.today()) } }
+                    "goals" -> item { GoalsCard(model) }
+                    "worth" -> item { WorthCard(model) }
+                    "dues" -> {
+                    view.cardDues.filter { !it.paid && !it.date.isBefore(model.today()) }.forEach { due ->
+                        item {
+                            Box16(onClick = { model.open(Screen.Bills) }) {
+                                Pair2("Card ··${due.digits} bill · due ${shortDay(due.date)}", rupees(due.amount))
+                                val held = view.accounts.sumOf { it.balance }
+                                if (view.accounts.isNotEmpty() && held < due.amount) Note("Your last known balance is ${rupees(held)}.", bad)
+                            }
+                        }
+                    }
+                    }
+                    "notices" -> {
+                    view.coverage.due(model.today()).take(2).forEach { (key, from) ->
+                        item { Note("To add next: ${statementName(view, key)}, from ${day(from)}.") }
+                    }
+                    view.coverage.gaps().takeLast(2).forEach { gap ->
+                        item { Note("No statement for ${day(gap.from)} to ${day(gap.to)}. Add it any time.", bad) }
+                    }
+                    val review = Insights.needsReview(view.items).size
+                    if (review > 0) item { Pill({ model.open(Screen.Review) }) { Text("$review to review") } }
+                    }
+                    "latest" -> {
+                    item {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Latest", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                            Pill({ model.search = ""; model.tab(Screen.Spends) }) { Text("See all") }
+                        }
+                    }
+                    items(view.items.take(8), key = { it.id }) { item ->
+                        TxnCard(model, item) { model.open(Screen.Detail(item.id, view.items.take(8).map { it.id })) }
+                    }
                     }
                 }
             }
-            view.coverage.due(model.today()).take(2).forEach { (key, from) ->
-                item { Note("To add next: ${statementName(view, key)}, from ${day(from)}.") }
-            }
-            view.coverage.gaps().takeLast(2).forEach { gap ->
-                item { Note("No statement for ${day(gap.from)} to ${day(gap.to)}. Add it any time.", bad) }
-            }
-            val review = Insights.needsReview(view.items).size
-            if (review > 0) item { Pill({ model.open(Screen.Review) }) { Text("$review to review") } }
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Latest", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    Pill({ model.search = ""; model.tab(Screen.Spends) }) { Text("See all") }
-                }
-            }
-            items(view.items.take(8), key = { it.id }) { item ->
-                TxnCard(model, item) { model.open(Screen.Detail(item.id, view.items.take(8).map { it.id })) }
-            }
+            item { Box(Modifier.fillMaxWidth(), Alignment.Center) { Soft("Edit Home", { arranging = true }) } }
         }
     }
+    if (arranging) HomeCardsPanel(model) { arranging = false }
 }
 
 @Composable
@@ -228,11 +243,7 @@ private fun MonthCard(model: AppModel) {
 @Composable
 private fun Sparkline(view: com.jithintm.sift.data.View) {
     val points = remember(view) {
-        val last = mutableMapOf<String, Long>()
-        val ordered = Ledger.ordered(view.items.map { it.txn.copy(account = it.accountKey) })
-        // Start from each account's opening balance so that a new account does not look like a jump.
-        ordered.forEach { t -> if (t.account !in last) last[t.account] = t.balance - t.amount }
-        ordered.groupBy { it.date }.toSortedMap().map { (_, list) -> list.forEach { last[it.account] = it.balance }; last.values.sum() }
+        History.daily(view.items.filterNot { GPay.own(it.txn.account) }.map { it.txn.copy(account = it.accountKey) }).map { it.second }
     }
     if (points.size < 2) return
     val color = Ink

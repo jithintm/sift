@@ -87,7 +87,8 @@ fun ReviewScreen(model: AppModel) {
     val used = model.view.items.filter { it.txn.amount < 0 }.groupingBy { it.category }.eachCount()
     val names = listOf(Categories.LENT) + model.view.categories
         .filter { it !in setOf(Categories.LENT, Categories.SELF, Categories.REPAID, Categories.OTHER, Categories.TRANSFERS, "Salary", "Interest") }
-        .sortedByDescending { used[it] ?: 0 } + listOf(Categories.TRANSFERS, Categories.SELF, Categories.OTHER)
+        // Most used first, until an order of your own is set.
+        .let { list -> if (model.view.categoryOrder.isEmpty()) list.sortedByDescending { used[it] ?: 0 } else list } + listOf(Categories.TRANSFERS, Categories.SELF, Categories.OTHER)
 
     val scroll = rememberScrollState()
     LaunchedEffect(group?.firstOrNull()?.id) { scroll.scrollTo(0) }

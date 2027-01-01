@@ -212,6 +212,7 @@ fun Root(model: AppModel, applyWindowFlags: () -> Unit) {
                     Screen.Goals -> GoalsScreen(model)
                     Screen.Worth -> WorthScreen(model)
                     Screen.Balance -> BalanceScreen(model)
+                    Screen.Categories -> CategoriesScreen(model)
                 }
             }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp)) { UndoBar(it) }

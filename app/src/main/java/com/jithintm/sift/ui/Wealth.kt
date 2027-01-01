@@ -1,5 +1,9 @@
 package com.jithintm.sift.ui
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -171,60 +175,26 @@ private fun Trend(points: List<Long>) {
     }
 }
 
-/** Sources on the left, uses on the right, each band as thick as its money. Names and sums label every band. */
+/** What came in, and in one bar how much of it was spent, invested or saved. */
 @Composable
 fun FlowChart(flow: Flow) {
-    if (flow.total <= 0) return
-    val rows = maxOf(flow.from.size, flow.to.size)
-    val inBand = inColor
-    val outBand = accent
-    val middle = MaterialTheme.colorScheme.onSurface
-    Row(Modifier.fillMaxWidth().height((rows * 46).dp), Arrangement.spacedBy(6.dp)) {
-        Labels(flow.from, Modifier.weight(1f).fillMaxHeight(), Alignment.Start)
-        Canvas(Modifier.weight(1f).fillMaxHeight()) {
-            val gap = 2.dp.toPx()
-            val bar = 6.dp.toPx()
-            // Bands take a little over half the height, which leaves room to fan out to the labels.
-            val thick = size.height * 0.6f
-            val start = (size.height - thick) / 2
-            fun side(list: List<Pair<String, Long>>, left: Boolean, color: Color) {
-                var outer = 0f
-                var inner = start
-                list.forEachIndexed { i, (_, value) ->
-                    val h = thick * value / flow.total
-                    // Beside its label where there is room, never over the band above or past the ones below.
-                    val slot = size.height / list.size
-                    val below = list.drop(i).sumOf { it.second }.toFloat() * thick / flow.total + gap * (list.size - 1 - i)
-                    val top = (slot * i + (slot - h) / 2).coerceAtMost(size.height - below).coerceAtLeast(outer)
-                    val x0 = if (left) 0f else size.width
-                    val x1 = size.width / 2 + if (left) -bar / 2 else bar / 2
-                    val mid = (x0 + x1) / 2
-                    val path = Path().apply {
-                        moveTo(x0, top); cubicTo(mid, top, mid, inner, x1, inner)
-                        lineTo(x1, inner + h); cubicTo(mid, inner + h, mid, top + h, x0, top + h); close()
-                    }
-                    drawPath(path, color.copy(alpha = 0.45f))
-                    drawRect(color, Offset(if (left) 0f else size.width - bar, top), Size(bar, h.coerceAtLeast(1f)))
-                    outer = top + h + gap
-                    inner += h
-                }
-            }
-            side(flow.from, true, inBand)
-            side(flow.to, false, outBand)
-            drawRect(middle, Offset(size.width / 2 - bar / 2, start), Size(bar, thick))
-        }
-        Labels(flow.to, Modifier.weight(1f).fillMaxHeight(), Alignment.End)
+    val invested = flow.to.firstOrNull { it.first == "Invested" }?.second ?: 0L
+    val saved = flow.to.firstOrNull { it.first == "Saved" }?.second ?: 0L
+    val drawn = flow.from.firstOrNull { it.first == "From savings" }?.second ?: 0L
+    val parts = listOf(Triple("Spent", flow.total - invested - saved, MaterialTheme.colorScheme.onSurface),
+        Triple("Invested", invested, investColor), Triple("Saved", saved, inColor)).filter { it.second > 0 }
+    Text(rupees(flow.total - drawn), style = MaterialTheme.typography.headlineMedium)
+    Note(if (flow.from.size - (if (drawn > 0) 1 else 0) == 1) "came in from ${flow.from.first().first}" else "came in")
+    Row(Modifier.fillMaxWidth().height(20.dp).clip(RoundedCornerShape(10.dp)), Arrangement.spacedBy(2.dp)) {
+        parts.forEach { (_, value, color) -> Box(Modifier.weight(value.toFloat()).fillMaxHeight().background(color)) }
     }
-}
-
-@Composable
-private fun Labels(list: List<Pair<String, Long>>, modifier: Modifier, side: Alignment.Horizontal) {
-    Column(modifier, horizontalAlignment = side) {
-        list.forEach { (name, value) ->
-            Column(Modifier.weight(1f), Arrangement.Center, side) {
-                Text(name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Note(rupees(value))
-            }
+    parts.forEach { (name, value, color) ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(10.dp).background(color, CircleShape))
+            Text(name, Modifier.weight(1f).padding(start = 8.dp), color = soft)
+            Text("${(value * 100 + flow.total / 2) / flow.total}%", Modifier.padding(end = 12.dp), color = soft, style = MaterialTheme.typography.bodySmall)
+            Text(rupees(value), fontWeight = FontWeight.SemiBold)
         }
     }
+    if (drawn > 0) Note("${rupees(drawn)} of it came out of savings.", bad)
 }

@@ -45,6 +45,7 @@ sealed interface Screen {
     data object Goals : Screen
     data object Worth : Screen
     data object Balance : Screen
+    data object Categories : Screen
 }
 
 class AppModel(app: Application) : AndroidViewModel(app) {
@@ -90,9 +91,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         private set
     var viewId by mutableStateOf(prefs.view.takeIf { v -> v == TOGETHER && library.profiles.size > 1 || library.profiles.any { it.id == v } } ?: library.profiles.first().id)
         private set
-    var view by mutableStateOf(library.view(viewId))
+    var view by mutableStateOf(library.view(viewId, prefs.categoryOrder))
         private set
     var account by mutableStateOf<String?>(null)
+    var homeOrder by mutableStateOf(prefs.homeOrder)
+        private set
+    var homeHidden by mutableStateOf(prefs.homeHidden)
+        private set
+    fun arrangeHome(order: List<String>) { prefs.homeOrder = order; homeOrder = order }
+    fun showCard(key: String, on: Boolean) { val hidden = if (on) homeHidden - key else homeHidden + key; prefs.homeHidden = hidden; homeHidden = hidden }
     var month by mutableStateOf(latestMonth())
     var importing by mutableStateOf<ImportState?>(null)
     var dark by mutableStateOf(prefs.dark)
@@ -134,7 +141,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         profiles = library.profiles
         if (viewId != TOGETHER && profiles.none { it.id == viewId } || viewId == TOGETHER && profiles.size < 2) viewId = profiles.first().id
         if (library.applySplitRules()) syncSoon()
-        view = library.view(viewId)
+        view = library.view(viewId, prefs.categoryOrder)
+        chosenIcons = view.icons
         if (view.accounts.none { it.key == account }) account = null
         refreshOutside(getApplication())
         budgetAlerts(getApplication(), view, prefs, today())
@@ -292,8 +300,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         change(owners().map { Change(it, kind, id, body) }, label)
     fun setWord(word: String, category: String?) = everywhere(Kind.WORD, word, category?.let(::value), "Word updated")
     fun forgetRule(payee: String) = everywhere(Kind.RULE, payee, null, "Rule removed")
-    fun setCategoryDef(name: String, parent: String?) =
-        everywhere(Kind.CATEGORY, name, parent?.let { mapOf("parent" to it) }, "Categories updated")
+    fun saveCategory(name: String, group: String, icon: String) {
+        // A built-in category with nothing chosen needs no record of its own.
+        val plain = name in Categories.builtIn && group.isEmpty() && icon.isEmpty()
+        everywhere(Kind.CATEGORY, name, if (plain) null else mapOf("parent" to group, "icon" to icon), "Categories updated")
+    }
+    fun arrangeCategories(order: List<String>) { prefs.categoryOrder = order; refresh() }
+    fun removeCategory(name: String) = everywhere(Kind.CATEGORY, name, null, "Category removed")
     fun notABill(payee: String) = everywhere(Kind.NOT_BILL, payee, value(true), "Removed from bills")
 
     fun renameAccount(a: Account, name: String) =

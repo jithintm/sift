@@ -40,6 +40,10 @@ fun InsightsScreen(model: AppModel) {
     var chosen by remember(yearly, month) { mutableIntStateOf(periods.lastIndex) }
     val period = periods[chosen.coerceIn(periods.indices)]
     val categories = Insights.byCategory(items.filter { if (yearly) it.month.year.toString() == period.label else it.month == month })
+    var byGroup by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val groups = categories.groupBy { Groups.top(it.first, view.custom) }.map { (group, list) -> group to list }.sortedByDescending { g -> g.second.sumOf { it.second } }
+    var everything by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val hasGroups = categories.any { Groups.top(it.first, view.custom) != it.first }
 
     Column(Modifier.fillMaxSize()) {
         Header("Insights") { MonthStep(model, named = true) }
@@ -91,8 +95,16 @@ fun InsightsScreen(model: AppModel) {
             if (categories.isNotEmpty()) item {
                 Box16 {
                     Label("Where it went")
-                    categories.forEach { (name, v) ->
-                        Meter(name, rupees(v), v.toFloat() / categories.first().second) { model.search = name; model.tab(Screen.Spends) }
+                    if (hasGroups) Chips { Choice("Categories", !byGroup) { byGroup = false }; Choice("Groups", byGroup) { byGroup = true } }
+                    if (hasGroups && byGroup) groups.forEach { (group, list) ->
+                        val sum = list.sumOf { it.second }
+                        Meter(group, rupees(sum), sum.toFloat() / groups.first().second.sumOf { it.second })
+                        if (list.singleOrNull()?.first != group) Note(list.joinToString(" · ") { "${it.first} ${rupees(it.second)}" })
+                    } else {
+                        categories.take(if (everything) categories.size else 6).forEach { (name, v) ->
+                            Meter(name, rupees(v), v.toFloat() / categories.first().second) { model.search = name; model.tab(Screen.Spends) }
+                        }
+                        if (categories.size > 6) Soft(if (everything) "Show fewer" else "Show all ${categories.size}", { everything = !everything })
                     }
                 }
             }
@@ -178,7 +190,7 @@ fun BudgetsScreen(model: AppModel) {
     val totals = Insights.totals(view.items, view.coverage, month)
     val outlook = Insights.outlook(view.items, view.coverage, view.recurring, view.budgets["Total"], model.today())?.takeIf { YearMonth.from(it.asOf) == month }
     fun used(name: String) = if (name == "Total") totals.budgeted else Insights.used(items, name, view.custom)
-    val names = view.categories.filter { it !in Categories.ignored && it !in setOf("Salary", "Interest", Categories.INVEST) }
+    val names = (view.groups + view.categories).filter { it !in Categories.ignored && it !in setOf("Salary", "Interest", Categories.INVEST) }
     val set = names.filter { it in view.budgets }
     val unset = names.filter { it !in view.budgets && used(it) > 0 }
     val outside = items.filter { it.spend > 0 && it.spend != it.budgeted }
