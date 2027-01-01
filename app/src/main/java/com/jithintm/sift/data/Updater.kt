@@ -66,10 +66,13 @@ class AppUpdater(private val context: Context, private val prefs: Prefs) {
         prefs.skippedVersion = later
     }
 
-    /** Hourly at most on its own, unless [force]d; [asked] checks now and says what went wrong. */
+    /** Each fresh start looks once, however recently the last one did. */
+    private var looked = false
+
+    /** On its own: at every fresh start and then hourly at most, unless [force]d; [asked] checks now and says what went wrong. */
     suspend fun check(asked: Boolean = false, force: Boolean = false): String? {
         if (!enabled) return "Updates are off in test builds."
-        if (!asked && !force && System.currentTimeMillis() - prefs.checkedAt < 3600_000L) return null
+        if (!asked && !force && looked && System.currentTimeMillis() - prefs.checkedAt < 3600_000L) return null
         checking = true
         try {
             val channel = beta
@@ -87,6 +90,7 @@ class AppUpdater(private val context: Context, private val prefs: Prefs) {
             release = got?.first
             prefs.foundRelease = got?.second.orEmpty()
             prefs.checkedAt = System.currentTimeMillis()
+            looked = true
             if (asked) {
                 later = ""
                 prefs.skippedVersion = ""
