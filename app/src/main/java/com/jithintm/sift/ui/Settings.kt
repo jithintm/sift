@@ -92,6 +92,15 @@ fun SettingsScreen(model: AppModel, applyWindowFlags: () -> Unit) {
                 Toggle("Remember PDF passwords", "Encrypted, on this phone only", keep) { keep = it; prefs.rememberPasswords = it; if (!it) prefs.forgetPasswords() }
                 var alerts by remember { mutableStateOf(prefs.budgetAlerts) }
                 Toggle("Budget alerts", "At 80% of a budget and when over", alerts) { alerts = it; prefs.budgetAlerts = it; model.refresh() }
+                var doubled by remember { mutableStateOf(prefs.doubleAlerts) }
+                Toggle("Double charge alerts", "The same amount, to the same place, twice in a day", doubled) { doubled = it; prefs.doubleAlerts = it; model.refresh() }
+                val pin = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                    model.pin(granted)
+                    if (!granted) message = "Notifications are blocked for this app."
+                }
+                Toggle("Keep in notifications", "This month's spend and balance, always there", model.pinned) { on ->
+                    if (on && Build.VERSION.SDK_INT >= 33) pin.launch(Manifest.permission.POST_NOTIFICATIONS) else model.pin(on)
+                }
                 Toggle("Bill reminders", "A notification up to 2 days before", remind) { on ->
                     if (on && Build.VERSION.SDK_INT >= 33) notify.launch(Manifest.permission.POST_NOTIFICATIONS)
                     else { remind = on; prefs.remindBills = on; Reminders.schedule(context) }
@@ -105,6 +114,10 @@ fun SettingsScreen(model: AppModel, applyWindowFlags: () -> Unit) {
                 if (editing) AskText("Your UPI ID", "name@bank, empty to remove", upi, allowEmpty = true,
                     valid = { it.isEmpty() || Regex("[A-Za-z0-9._-]{2,}@[A-Za-z][A-Za-z0-9.-]+").matches(it) },
                     save = { upi = it; prefs.upiId = it }) { editing = false }
+                var name by remember { mutableStateOf(prefs.payeeName) }
+                var naming by remember { mutableStateOf(false) }
+                Option("Your name on payments", { naming = true }, sub = name.ifEmpty { "Shown to a friend who scans your QR code" })
+                if (naming) AskText("Your name on payments", "Name", name, allowEmpty = true, save = { name = it; prefs.payeeName = it }) { naming = false }
             }
             Box16 { FolderSettings(model) }
             Box16 {

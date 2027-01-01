@@ -115,15 +115,15 @@ class Library(private val db: Db, val device: String) {
     }
 
     /** Adds records that already carry their own times, as from an import or a backup. The newest wins. */
-    /** Adds the shares that repeating splits call for. True when there were any. */
-    fun applySplitRules(): Boolean {
-        var added = false
+    /** Adds the shares that repeating splits call for, and returns them. */
+    fun applySplitRules(): List<Record> {
+        val added = mutableListOf<Record>()
         for (profile in profiles) {
             val mine = records[profile.id] ?: continue
             if (mine.values.none { it.kind == Kind.SPLIT_RULE && !it.deleted }) continue
             val snap = Snapshot(mine.values)
             val new = SplitRules.shares(Resolve.items(profile.id, snap, listOf(snap)), snap.splitRules, mine, device)
-            if (new.isNotEmpty()) { merge(profile.id, new); added = true }
+            if (new.isNotEmpty()) { merge(profile.id, new); added += new }
         }
         return added
     }

@@ -67,3 +67,10 @@ Manual cash entry, salary-day month, PhonePe statements, SMS, bank linking, inve
 - Fixes, cross-links, quieter Home, three widgets, trip budget alerts and a shareable crash log. (done in 0.4.9;
   loan balances only show the EMIs paid since they were set, and a LICENSE is still to be chosen)
 - More widgets, including richer ones that could be for a paid version later (nothing is locked now). (done in 0.4.12)
+- Optional persistent notification, asked once. (done in 0.4.13)
+- Double charge warnings; a nudge to send the bill after a repeating split; a UPI QR code on the bill with
+  any amount, designed dots and an optional photo (a Pro candidate, unlocked for now). (done in 0.4.13)
+- Still to do, approved: fees and charges, missing refunds, autopays, price creep; low balance warning, salary
+  day plan, loan payoff, emergency fund, what if; card dues, rewards, tax folder, rent receipts, freelancer
+  mode; shared goals and budgets.
+- Email statement import, if built, is opt-in: off until the user turns it on.

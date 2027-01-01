@@ -32,8 +32,8 @@ android {
         applicationId = "com.jithintm.sift"
         minSdk = 29
         targetSdk = 37
-        versionCode = 27
-        versionName = "0.4.12"
+        versionCode = 28
+        versionName = "0.4.13"
         listOf("PROJECT", "APP", "KEY", "WEB_CLIENT").forEach {
             buildConfigField("String", "FIREBASE_$it", "\"${firebase[it] ?: ""}\"")
         }
@@ -101,6 +101,7 @@ dependencies {
     implementation("androidx.credentials:credentials-play-services-auth:1.6.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.2.1")
     implementation("com.google.crypto.tink:tink-android:1.24.0")
+    implementation("com.google.zxing:core:3.5.3")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")
 }

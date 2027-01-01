@@ -67,6 +67,14 @@ fun DetailScreen(model: AppModel, screen: Screen.Detail) {
                 Note(t.narration)
                 if (t.ref.isNotEmpty()) Note("Ref ${t.ref}")
             }
+            val charged = remember(model.view, model.notDoubles) { com.jithintm.sift.extras.doubles(model.view, model.prefs, model.today()) }
+            charged.firstOrNull { it.first.id == item.id || it.second.id == item.id }?.let { d ->
+                Box16 {
+                    Label("Possible double charge")
+                    Note("${rupees(-t.amount)} to ${item.payee} appears twice on ${day(t.date)}. Check with them or your bank.")
+                    Soft("Not a duplicate", { model.notDouble(d.key) })
+                }
+            }
             if (t.amount < 0 && item.category == Categories.LENT) Box16 {
                 Label("Loan")
                 item.shares.forEach { s ->

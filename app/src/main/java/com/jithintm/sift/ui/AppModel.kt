@@ -1,6 +1,8 @@
 package com.jithintm.sift.ui
 
 import com.jithintm.sift.extras.budgetAlerts
+import com.jithintm.sift.extras.doubleAlerts
+import com.jithintm.sift.extras.splitAlert
 import android.app.Application
 import android.net.Uri
 import androidx.compose.runtime.*
@@ -154,12 +156,31 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun refresh() {
         profiles = library.profiles
         if (viewId != TOGETHER && profiles.none { it.id == viewId } || viewId == TOGETHER && profiles.size < 2) viewId = profiles.first().id
-        if (library.applySplitRules()) syncSoon()
+        val split = library.applySplitRules()
+        if (split.isNotEmpty()) syncSoon()
         view = library.view(viewId, prefs.categoryOrder)
         chosenIcons = view.icons
         if (view.accounts.none { it.key == account }) account = null
         refreshOutside(getApplication())
         budgetAlerts(getApplication(), view, prefs, today())
+        doubleAlerts(getApplication(), view, prefs, today())
+        // Only for recent payments: turning a rule on must not announce a year of them.
+        splitAlert(getApplication(), split.mapNotNull { share ->
+            val item = view.items.firstOrNull { it.id == share.str("txn") } ?: return@mapNotNull null
+            if (item.txn.date.isBefore(today().minusDays(45))) null else share.str("person") to share.long("amount")
+        }, prefs)
+    }
+
+    var notDoubles by mutableStateOf(prefs.notDoubles)
+        private set
+    fun notDouble(key: String) { prefs.notDoubles = prefs.notDoubles + key; notDoubles = prefs.notDoubles }
+    var pinned by mutableStateOf(prefs.pinned)
+        private set
+    var askedPinned by mutableStateOf(prefs.askedPinned)
+        private set
+    fun pin(on: Boolean) {
+        prefs.pinned = on; pinned = on; prefs.askedPinned = true; askedPinned = true
+        com.jithintm.sift.extras.pinned(getApplication())
     }
 
     fun show(id: String) {

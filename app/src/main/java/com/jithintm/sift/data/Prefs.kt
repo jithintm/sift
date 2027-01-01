@@ -49,6 +49,15 @@ class Prefs(context: Context) {
     var budgetAlerts: Boolean get() = p.getBoolean("budgetAlerts", true); set(v) = p.edit().putBoolean("budgetAlerts", v).apply()
     /** The budget warnings already given. */
     var alerted: Set<String> get() = p.getStringSet("alerted", emptySet())!!; set(v) = p.edit().putStringSet("alerted", v).apply()
+    var doubleAlerts: Boolean get() = p.getBoolean("doubleAlerts", true); set(v) = p.edit().putBoolean("doubleAlerts", v).apply()
+    /** Pairs the user said are not a double charge, and pairs already notified about. */
+    var notDoubles: Set<String> get() = p.getStringSet("notDoubles", emptySet())!!.toSet(); set(v) = p.edit().putStringSet("notDoubles", v).apply()
+    var doublesSent: Set<String> get() = p.getStringSet("doublesSent", emptySet())!!.toSet(); set(v) = p.edit().putStringSet("doublesSent", v).apply()
+    var pinned: Boolean get() = p.getBoolean("pinned", false); set(v) = p.edit().putBoolean("pinned", v).apply()
+    var askedPinned: Boolean get() = p.getBoolean("askedPinned", false); set(v) = p.edit().putBoolean("askedPinned", v).apply()
+    /** The name shown to someone paying by the QR code, and how the code is drawn. */
+    var payeeName: String get() = p.getString("payeeName", "")!!; set(v) = p.edit().putString("payeeName", v).apply()
+    var qrStyle: String get() = p.getString("qrStyle", "")!!; set(v) = p.edit().putString("qrStyle", v).apply()
     /** Added to reminders so that a friend can pay straight away. */
     var upiId: String get() = p.getString("upiId", "")!!; set(v) = p.edit().putString("upiId", v).apply()
     var remindBills: Boolean get() = p.getBoolean("remind", false); set(v) = p.edit().putBoolean("remind", v).apply()

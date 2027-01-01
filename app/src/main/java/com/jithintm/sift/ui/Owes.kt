@@ -1,6 +1,5 @@
 package com.jithintm.sift.ui
 
-import android.content.Intent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -9,7 +8,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.jithintm.sift.core.*
@@ -17,7 +15,6 @@ import com.jithintm.sift.core.*
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OwesScreen(model: AppModel) {
-    val context = LocalContext.current
     val everyone = Insights.debts(model.view.items)
     var settled by rememberSaveable { mutableStateOf(false) }
     val debts = if (settled) everyone else everyone.filter { it.owed > 0 }
@@ -27,6 +24,8 @@ fun OwesScreen(model: AppModel) {
     var choosing by remember { mutableStateOf(false) }
     var lent by remember { mutableStateOf<String?>(null) }
     var merging by remember { mutableStateOf<String?>(null) }
+    var billing by rememberSaveable { mutableStateOf<String?>(null) }
+    everyone.firstOrNull { it.person == billing && it.owed > 0 }?.let { SendBill(model, it) { billing = null } }
     Column(Modifier.fillMaxSize()) {
         Header("Owes me") { Soft("+ Loan", { choosing = true }) }
         LazyColumn(contentPadding = listPadding, verticalArrangement = listGap) {
@@ -60,7 +59,7 @@ fun OwesScreen(model: AppModel) {
                             Soft("Part payment", { paying = debt })
                             Soft("Paid everything", { model.repay(debt, debt.owed) })
                             if (everyone.size > 1) Soft("Merge", { merging = debt.person })
-                            Soft("Send bill", { context.startActivity(com.jithintm.sift.extras.billIntent(context, debt, model.prefs.upiId, model.today())) })
+                            Soft("Send bill", { billing = debt.person })
                         }
                     } else if (debt.owed > 0) Note("${debt.shares.count { !it.second.paid }} unpaid ›")
                 }

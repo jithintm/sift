@@ -29,8 +29,8 @@ Overlapping statements are fine: a payment already saved is not added again.
 - Automatic categories and tags, with a quick review for the ones it isn't sure about.
 - Calendar, date filters, search, cash flow, balance history and net worth.
 - A recap with your spending habits, biggest and repeating payments, and a page for each category and place.
-- Budgets (with rollover or one flexible number), alerts, bill and card due reminders, and savings goals.
-- Splits (equally, by percent or by amount, also repeating) and loans, with who owes you what, sent as a paper-style bill image with a UPI payment link.
+- Budgets (with rollover or one flexible number), alerts, double charge warnings, bill and card due reminders, an optional always-on summary notification, and savings goals.
+- Splits (equally, by percent or by amount, also repeating) and loans, with who owes you what, sent as a paper-style bill image with a UPI payment link and a QR code you can style (dot shapes, colours or your own photo).
 - Trips or events with their own totals and settle-up.
 - Your own category groups, pictures and order, and a Home screen arranged the way you like.
 - Several accounts and profiles, dark mode, eight colour themes and app icons, app lock and fifteen home screen widgets.

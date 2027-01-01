@@ -8,6 +8,7 @@ import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.net.Uri
 import android.text.TextPaint
@@ -33,13 +34,29 @@ private const val BEHIND = 0xFFC3F0D9.toInt()
 
 private val date = DateTimeFormatter.ofPattern("d MMM yyyy")
 
-private fun draw(context: Context, debt: Debt, upi: String, today: LocalDate): Bitmap {
+/** What goes on the payment part of a bill. [amount] is what is asked for now. */
+data class Payment(val upi: String, val name: String, val amount: Long, val style: QrStyle)
+
+class BillImage(val bitmap: Bitmap, /** The style asked for could not be read back, so the plain one was used. */ val plain: Boolean)
+
+fun drawBill(context: Context, debt: Debt, pay: Payment, today: LocalDate): BillImage {
+    val photo = if (pay.style.fill.photo) qrPhoto(context) else null
+    val link = if (pay.upi.isEmpty()) "" else Upi.link(pay.upi, pay.name, pay.amount, "Shared expenses")
+    val first = paint(context, debt, pay, link, photo, today, pay.style)
+    if (link.isEmpty() || pay.style.plain || readQr(first.first, first.second) == link) return BillImage(first.first, false)
+    first.first.recycle()
+    return BillImage(paint(context, debt, pay, link, null, today, QrStyle()).first, true)
+}
+
+private fun paint(context: Context, debt: Debt, pay: Payment, link: String, photo: Bitmap?, today: LocalDate, style: QrStyle): Pair<Bitmap, RectF> {
+    val upi = pay.upi
     val open = debt.shares.filter { !it.second.paid }.sortedBy { it.first.txn.date }
     // A very long bill would be unreadable once a chat shrinks it, so the oldest items are summed into one line.
     val earlier = open.dropLast(ROWS)
     val shown = open.takeLast(ROWS)
     val rows = shown.size + if (earlier.isEmpty()) 0 else 1
-    val height = (560 + rows * ROW + if (upi.isEmpty()) 0f else 110f).toInt()
+    val side = 760f
+    val height = (560 + rows * ROW + if (upi.isEmpty()) 0f else side + 210f + if (pay.amount != debt.owed) 70f else 0f).toInt()
 
     val bitmap = Bitmap.createBitmap(WIDTH, height, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
@@ -72,7 +89,7 @@ private fun draw(context: Context, debt: Debt, upi: String, today: LocalDate): B
         p.textAlign = if (atEnd) Paint.Align.RIGHT else if (middle) Paint.Align.CENTER else Paint.Align.LEFT
         canvas.drawText(s, if (atEnd) end else if (middle) WIDTH / 2f else x, y, p)
     }
-    val dashes = Paint().apply { color = FAINT; strokeWidth = 3f; style = Paint.Style.STROKE; pathEffect = DashPathEffect(floatArrayOf(14f, 12f), 0f) }
+    val dashes = Paint().apply { color = FAINT; strokeWidth = 3f; this.style = Paint.Style.STROKE; pathEffect = DashPathEffect(floatArrayOf(14f, 12f), 0f) }
     fun rule(y: Float) = canvas.drawLine(x, y, end, y, dashes)
 
     var y = top + 130
@@ -103,28 +120,38 @@ private fun draw(context: Context, debt: Debt, upi: String, today: LocalDate): B
     y += 96
     text("Total", y, paint(48f, bold = true))
     text(rupees(debt.owed, true), y, paint(64f, bold = true), atEnd = true)
+    var box = RectF()
     if (upi.isNotEmpty()) {
-        y += 110
-        text("Pay by UPI to $upi", y, paint(34f, FAINT), middle = true)
+        if (pay.amount != debt.owed) {
+            y += 70
+            text("Asking now", y, paint(36f))
+            text(rupees(pay.amount, true), y, paint(44f, bold = true), atEnd = true)
+        }
+        y += 60
+        box = RectF((WIDTH - side) / 2, y, (WIDTH + side) / 2, y + side)
+        drawQr(canvas, box, link, style, photo)
+        y += side + 56
+        text("Scan to pay ${rupees(pay.amount, true)}", y, paint(34f, bold = true), middle = true)
+        y += 46
+        text(upi, y, paint(30f, FAINT), middle = true)
     }
-    return bitmap
+    return bitmap to box
 }
 
 /** Draws the bill and returns the share sheet intent; nothing is sent until the user picks an app and sends it. */
-fun billIntent(context: Context, debt: Debt, upi: String, today: LocalDate): Intent {
+fun billIntent(context: Context, debt: Debt, pay: Payment, drawn: Bitmap): Intent {
+    val upi = pay.upi
     val folder = File(context.cacheDir, "bills").apply { mkdirs() }
     // Only the latest bill is kept.
     folder.listFiles()?.forEach { it.delete() }
     val file = File(folder, "bill-${System.currentTimeMillis()}.png")
-    val bitmap = draw(context, debt, upi, today)
-    file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    bitmap.recycle()
+    file.outputStream().use { drawn.compress(Bitmap.CompressFormat.PNG, 100, it) }
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
     // The link opens a page that hands over to a UPI app; what follows "#" is never sent to a server.
-    val pay = if (upi.isEmpty()) "" else "\nPay to UPI ID: $upi\nOr open: https://jithintm.github.io/sift/pay/#pa=${Uri.encode(upi)}&am=${debt.owed / 100}.${(debt.owed % 100).toString().padStart(2, '0')}"
+    val how = if (upi.isEmpty()) "" else "\nPay to UPI ID: $upi\nOr open: https://jithintm.github.io/sift/pay/#pa=${Uri.encode(upi)}&am=${Upi.plain(pay.amount)}"
     val send = Intent(Intent.ACTION_SEND).setType("image/png")
         .putExtra(Intent.EXTRA_STREAM, uri)
-        .putExtra(Intent.EXTRA_TEXT, "Hi ${debt.person}, you owe me ${rupees(debt.owed, true)}.$pay")
+        .putExtra(Intent.EXTRA_TEXT, "Hi ${debt.person}, you owe me ${rupees(debt.owed, true)}.$how")
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     // The preview in the share sheet reads the picture through the clip data.
     send.clipData = ClipData.newRawUri(null, uri)

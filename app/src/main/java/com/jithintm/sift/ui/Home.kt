@@ -1,5 +1,9 @@
 package com.jithintm.sift.ui
 
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.os.Build
+import android.Manifest
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -43,6 +47,7 @@ fun HomeScreen(model: AppModel, add: () -> Unit) {
     // Worked out once per change of the data, not on every redraw.
     val dues = remember(view, today) { view.cardDues.filter { !it.paid && !it.date.isBefore(today) } }
     val review = remember(view) { Insights.needsReview(view.items).size }
+    val charged = remember(view, today, model.notDoubles) { com.jithintm.sift.extras.doubles(view, model.prefs, today) }
     val free = remember(view, today) {
         view.free(today)?.let { Plan.setAside(it, Plan.goalsDue(view.goals, view.items, view.goalOf, today)) }
     }
@@ -71,6 +76,15 @@ fun HomeScreen(model: AppModel, add: () -> Unit) {
         LazyColumn(contentPadding = listPadding, verticalArrangement = listGap) {
             if (model.updater.release != null) item { UpdateCard(model) }
             item { Balance(model, add) { renaming = it } }
+            // A charge to act on comes before the cards, whichever of them are hidden.
+            items(charged.take(2), key = { "double" + it.key }) { d ->
+                Box16(onClick = { model.open(Screen.Detail(d.first.id, listOf(d.first.id, d.second.id))) }) {
+                    Label("Possible double charge")
+                    Pair2("${d.first.payee} · twice on ${shortDay(d.first.txn.date)}", rupees(-d.first.txn.amount))
+                    Soft("Not a duplicate", { model.notDouble(d.key) })
+                }
+            }
+            if (!model.askedPinned && !model.pinned) item { PinQuestion(model) }
             HomeCards.order(model.homeOrder).filterNot { it in model.homeHidden }.forEach { card ->
                 when (card) {
                     "accounts" -> {
@@ -279,5 +293,19 @@ private fun Sparkline(view: com.jithintm.sift.data.View) {
             if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
         drawPath(path, color, style = Stroke(3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+    }
+}
+
+/** Asked once, and answered either way for good. */
+@Composable
+private fun PinQuestion(model: AppModel) {
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { model.pin(it) }
+    Box16 {
+        Label("Keep this month in your notifications?")
+        Note("Spend and balance, always one swipe away. Change it any time in Settings.")
+        Chips {
+            FilledTonalButton({ if (Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else model.pin(true) }) { Text("Yes") }
+            Soft("No thanks", { model.pin(false) })
+        }
     }
 }

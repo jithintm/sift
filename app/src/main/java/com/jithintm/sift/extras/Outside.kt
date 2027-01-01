@@ -252,6 +252,7 @@ fun refreshOutside(context: Context) {
     ids(SpendSmallWidget::class.java).takeIf { it.isNotEmpty() }?.let { drawSmall(context, manager, it) }
     ids(BudgetRingWidget::class.java).takeIf { it.isNotEmpty() }?.let { drawRing(context, manager, it) }
     refreshDrawn(context, manager)
+    pinned(context)
 }
 
 /**
@@ -292,7 +293,7 @@ fun budgetAlerts(context: Context, view: View, prefs: Prefs, today: LocalDate) {
 /** Once a day, mention bills due within two days. */
 class Reminders : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) { schedule(context); UpdateCheck.schedule(context); return }
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) { schedule(context); UpdateCheck.schedule(context); pinned(context); return }
         val (prefs, view) = load(context)
         refreshOutside(context)
         if (!prefs.remindBills) return
