@@ -347,7 +347,7 @@ class UpdateCheck : BroadcastReceiver() {
             val alarms = context.getSystemService(AlarmManager::class.java)
             val intent = PendingIntent.getBroadcast(context, 2, Intent(context, UpdateCheck::class.java), PendingIntent.FLAG_IMMUTABLE)
             if (!Prefs(context).notifyUpdates) { alarms.cancel(intent); return }
-            alarms.setInexactRepeating(AlarmManager.RTC, System.currentTimeMillis() + AlarmManager.INTERVAL_HOUR, AlarmManager.INTERVAL_HALF_DAY, intent)
+            alarms.setInexactRepeating(AlarmManager.RTC, System.currentTimeMillis() + AlarmManager.INTERVAL_HOUR, AlarmManager.INTERVAL_HOUR, intent)
         }
     }
 }
