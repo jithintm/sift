@@ -39,6 +39,9 @@ class Prefs(context: Context) {
     var homeHidden: Set<String> get() = p.getStringSet("homeHidden", emptySet())!!.toSet(); set(v) = p.edit().putStringSet("homeHidden", v).apply()
     var categoryOrder: List<String> get() = p.getString("categoryOrder", "")!!.split('\n').filter { it.isNotEmpty() }; set(v) = p.edit().putString("categoryOrder", v.joinToString("\n")).apply()
     var compact: Boolean get() = p.getBoolean("compact", false); set(v) = p.edit().putBoolean("compact", v).apply()
+    /** Folders picked for statements, and the files already added from anywhere. */
+    var folders: Set<String> get() = p.getStringSet("folders", emptySet())!!.toSet(); set(v) = p.edit().putStringSet("folders", v).apply()
+    var seen: Set<String> get() = p.getStringSet("seen", emptySet())!!.toSet(); set(v) = p.edit().putStringSet("seen", v).apply()
     var palette: Int get() = p.getInt("palette", 0); set(v) = p.edit().putInt("palette", v).apply()
     var lock: Boolean get() = p.getBoolean("lock", false); set(v) = p.edit().putBoolean("lock", v).apply()
     var hideRecents: Boolean get() = p.getBoolean("hideRecents", false); set(v) = p.edit().putBoolean("hideRecents", v).apply()

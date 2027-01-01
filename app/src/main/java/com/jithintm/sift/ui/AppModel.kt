@@ -96,6 +96,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         private set
     var account by mutableStateOf<String?>(null)
     var adding by mutableStateOf(false)
+    var folders by mutableStateOf(prefs.folders)
+        private set
+    fun changeFolders(v: Set<String>) { prefs.folders = v; folders = v }
+    /** The file being imported, remembered once it is saved. */
+    private var reading: String? = null
     /** Tighter payment rows, so that more fit on a screen. */
     var compact by mutableStateOf(prefs.compact)
         private set
@@ -329,6 +334,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun read(uri: Uri, typed: String = "") {
         importing = ImportState.Reading
+        reading = getApplication<Application>().fileKey(uri)
         viewModelScope.launch {
             importing = withContext(Dispatchers.Default) {
                 val app = getApplication<Application>()
@@ -380,6 +386,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun confirm(p: ImportState.Preview) = save(p.profile, plan(p).records)
 
     private fun save(profile: String, records: List<Record>) {
+        reading?.let { prefs.seen = prefs.seen + it; reading = null }
         library.merge(profile, records)
         syncSoon()
         importing = null

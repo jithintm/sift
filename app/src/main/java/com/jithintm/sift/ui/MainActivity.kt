@@ -183,7 +183,12 @@ fun Root(model: AppModel, applyWindowFlags: () -> Unit) {
     (model.importing as? ImportState.Wallet)?.let { WalletPreview(model, it); return }
     (model.importing as? ImportState.Card)?.let { CardPreview(model, it); return }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { model.read(it) } }
-    LaunchedEffect(model.adding) { if (model.adding) { model.adding = false; pick.launch(arrayOf("application/pdf")) } }
+    // With a folder picked, its statements are listed first; without one, straight to the file picker.
+    var listing by rememberSaveable { mutableStateOf(false) }
+    val browse = { pick.launch(arrayOf("application/pdf")) }
+    val add = { if (model.folders.isEmpty()) browse() else listing = true }
+    LaunchedEffect(model.adding) { if (model.adding) { model.adding = false; add() } }
+    if (listing) FilesPanel(model, browse) { listing = false }
     val screen = model.stack.last()
     val snackbar = remember { SnackbarHostState() }
     // Keeps each screen's picked date, filters and scroll position while another is on top.
@@ -198,7 +203,7 @@ fun Root(model: AppModel, applyWindowFlags: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
             kept.SaveableStateProvider(if (screen is Screen.Detail) "detail/${screen.id}" else screen.toString()) {
                 when (screen) {
-                    Screen.Home -> HomeScreen(model) { pick.launch(arrayOf("application/pdf")) }
+                    Screen.Home -> HomeScreen(model, add)
                     Screen.Spends -> SpendsScreen(model)
                     Screen.Calendar -> CalendarScreen(model)
                     Screen.Insights -> InsightsScreen(model)

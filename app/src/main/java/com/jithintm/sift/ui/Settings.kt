@@ -105,6 +105,7 @@ fun SettingsScreen(model: AppModel, applyWindowFlags: () -> Unit) {
                     valid = { it.isEmpty() || Regex("[A-Za-z0-9._-]{2,}@[A-Za-z][A-Za-z0-9.-]+").matches(it) },
                     save = { upi = it; prefs.upiId = it }) { editing = false }
             }
+            Box16 { FolderSettings(model) }
             Box16 {
                 Label("Your data")
                 Note(if (model.hub.profiles.isEmpty()) "Stored only on this phone. Uninstalling the app deletes it, so keep a backup."
