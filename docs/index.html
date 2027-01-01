@@ -18,7 +18,13 @@
   main { max-width:960px; margin:0 auto; padding:56px 20px 72px; text-align:center; }
   h1 { font-size:clamp(30px,6vw,46px); line-height:1.15; margin:20px auto 12px; max-width:16em; }
   p { color:var(--soft); max-width:34em; margin:0 auto; }
-  .get { display:inline-block; margin:28px 0 10px; padding:15px 30px; border-radius:40px; background:var(--ink); color:var(--bg); font-weight:700; text-decoration:none; }
+  .downloads { display:flex; flex-wrap:wrap; justify-content:center; gap:14px; margin:28px 0 14px; }
+  .dl { display:inline-flex; align-items:stretch; border-radius:14px; border:1px solid var(--ink); background:var(--ink); color:var(--bg); text-decoration:none; font-weight:700; }
+  .dl > span { display:flex; align-items:center; gap:10px; padding:14px 20px; }
+  .dl > small { display:flex; align-items:center; padding:0 18px; font-size:14px; font-weight:500; border-left:1px solid color-mix(in srgb, currentColor 25%, transparent); }
+  .dl.beta { background:color-mix(in srgb, var(--ink) 6%, transparent); border-color:color-mix(in srgb, var(--ink) 16%, transparent); color:var(--ink); }
+  .dl svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
+  .dl[hidden] { display:none; }
   .shots { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:18px; margin:40px 0; }
   figure img { width:100%; border-radius:28px; box-shadow:0 12px 32px #0002; display:block; }
   figcaption { color:var(--soft); font-size:14px; margin-top:10px; }
@@ -31,8 +37,10 @@
   <img src="logo.svg" alt="" width="88" height="88">
   <h1>Your bank statement, turned into a clear picture of your spending</h1>
   <p>Add a PDF. Sift sorts it on your phone. No SMS access, no bank login.</p>
-  <a class="get" id="get" href="https://github.com/jithintm/sift/releases/latest">Download for Android</a>
-  <p id="beta" hidden><a href="">Try the beta</a></p>
+  <div class="downloads">
+    <a class="dl" id="get" href="https://github.com/jithintm/sift/releases/latest"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg><b>Download for Android</b></span><small>APK</small></a>
+    <a class="dl beta" id="beta" href="" hidden><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg><b></b></span><small>Preview</small></a>
+  </div>
   <p>Android 10 or later. Updates arrive inside the app.</p>
   <div class="shots">
     <figure><img src="home.png" alt="Home screen with total balance and this month's spending"><figcaption>Home</figcaption></figure>
@@ -54,17 +62,16 @@ fetch('https://api.github.com/repos/jithintm/sift/releases?per_page=30').then(r 
   const apk = r => r && r.assets.find(a => a.name.endsWith('.apk'));
   const out = list.filter(r => !r.draft && apk(r)).sort((a, b) => b.tag_name.localeCompare(a.tag_name, undefined, { numeric: true }));
   const stable = out.find(r => !r.prerelease);
-  if (stable) {
-    const get = document.getElementById('get');
-    get.href = apk(stable).browser_download_url;
-    get.textContent = 'Download for Android · ' + stable.tag_name.slice(1);
-  }
-  if (out[0] && out[0] !== stable) {
-    const beta = document.getElementById('beta');
-    beta.firstChild.href = apk(out[0]).browser_download_url;
-    beta.firstChild.textContent = 'Or try the ' + out[0].tag_name.slice(1) + ' beta';
-    beta.hidden = false;
-  }
+  // The label, and for the main button the size of the file.
+  const show = (id, release, label, note) => {
+    const button = document.getElementById(id);
+    button.href = apk(release).browser_download_url;
+    button.querySelector('b').textContent = label;
+    if (note) button.querySelector('small').textContent = note;
+    button.hidden = false;
+  };
+  if (stable) show('get', stable, 'Download ' + stable.tag_name.slice(1), 'APK · ' + (apk(stable).size / 1e6).toFixed(1) + ' MB');
+  if (out[0] && out[0] !== stable) show('beta', out[0], 'Beta ' + out[0].tag_name.slice(1));
 }).catch(() => {});
 </script>
 </html>
