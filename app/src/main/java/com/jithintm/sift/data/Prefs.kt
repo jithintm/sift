@@ -1,0 +1,65 @@
+package com.jithintm.sift.data
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import java.util.UUID
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/** Settings that stay on this phone. */
+class Prefs(context: Context) {
+    private val p = context.getSharedPreferences("sift", Context.MODE_PRIVATE)
+
+    val device: String = p.getString("device", null) ?: UUID.randomUUID().toString().take(8).also { p.edit().putString("device", it).apply() }
+    /** Synced profiles taken off this phone only, which must not come back by themselves. */
+    var skipped: Set<String> get() = p.getStringSet("skipped", emptySet()).orEmpty(); set(v) = p.edit().putStringSet("skipped", v).apply()
+    /** This phone's private key, itself encrypted by the Android Keystore. */
+    fun deviceKey(make: () -> ByteArray): ByteArray = p.getString("deviceKey", null)?.let { Keys.open(Base64.decode(it, Base64.NO_WRAP)) }
+        ?: make().also { p.edit().putString("deviceKey", Base64.encodeToString(Keys.seal(it), Base64.NO_WRAP)).apply() }
+    var signedIn: Boolean get() = p.getBoolean("signedIn", false); set(v) = p.edit().putBoolean("signedIn", v).apply()
+    /** The account that the linked profiles belong to. */
+    var account: String get() = p.getString("account", "")!!; set(v) = p.edit().putString("account", v).apply()
+    var checkedAt: Long get() = p.getLong("checkedAt", 0); set(v) = p.edit().putLong("checkedAt", v).apply()
+    var skippedVersion: String get() = p.getString("skippedVersion", "")!!; set(v) = p.edit().putString("skippedVersion", v).apply()
+    var view: String get() = p.getString("view", "") ?: ""; set(v) = p.edit().putString("view", v).apply()
+    var dark: String get() = p.getString("dark", "system") ?: "system"; set(v) = p.edit().putString("dark", v).apply()
+    var palette: Int get() = p.getInt("palette", 0); set(v) = p.edit().putInt("palette", v).apply()
+    var lock: Boolean get() = p.getBoolean("lock", false); set(v) = p.edit().putBoolean("lock", v).apply()
+    var hideRecents: Boolean get() = p.getBoolean("hideRecents", false); set(v) = p.edit().putBoolean("hideRecents", v).apply()
+    var remindBills: Boolean get() = p.getBoolean("remind", false); set(v) = p.edit().putBoolean("remind", v).apply()
+    var rememberPasswords: Boolean get() = p.getBoolean("remember", true); set(v) = p.edit().putBoolean("remember", v).apply()
+
+    // Statement passwords, encrypted with a key that cannot leave this phone.
+    private fun key(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey("statements", null) as? SecretKey)?.let { return it }
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
+            init(KeyGenParameterSpec.Builder("statements", KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
+        }.generateKey()
+    }
+
+    fun passwords(): List<String> = p.getStringSet("passwords", emptySet()).orEmpty().mapNotNull { stored ->
+        runCatching {
+            val bytes = Base64.decode(stored, Base64.NO_WRAP)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))
+            cipher.doFinal(bytes, 12, bytes.size - 12).decodeToString()
+        }.getOrNull()
+    }
+
+    fun remember(password: String) {
+        if (!rememberPasswords || password.isEmpty() || password in passwords()) return
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        val stored = Base64.encodeToString(cipher.iv + cipher.doFinal(password.toByteArray()), Base64.NO_WRAP)
+        p.edit().putStringSet("passwords", p.getStringSet("passwords", emptySet()).orEmpty() + stored).apply()
+    }
+
+    fun forgetPasswords() = p.edit().remove("passwords").apply()
+}

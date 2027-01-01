@@ -1,0 +1,68 @@
+package com.jithintm.sift.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.jithintm.sift.BuildConfig
+import com.jithintm.sift.data.AppUpdater
+import kotlinx.coroutines.launch
+
+/** A quiet card on Home when a newer version is out. */
+@Composable
+fun UpdateCard(model: AppModel) {
+    val release = model.updater.offer ?: return
+    var open by remember { mutableStateOf(false) }
+    Box16(onClick = { open = true }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Sift ${release.version} is ready", fontWeight = FontWeight.Bold)
+                Note("See what's new and update")
+            }
+            Pill({ open = true }) { Text("Update") }
+        }
+    }
+    if (open) UpdateSheet(model) { open = false }
+}
+
+/** What is new, and one button that turns into the progress of the download. */
+@Composable
+fun UpdateSheet(model: AppModel, close: () -> Unit) {
+    val updater = model.updater
+    val release = updater.release ?: return
+    val step = updater.step
+    val busy = step is AppUpdater.Step.Downloading || step == AppUpdater.Step.Installing
+    Panel("Sift ${release.version}", close) {
+        Note("You have ${BuildConfig.VERSION_NAME} · %.1f MB download · your data stays".format(release.size / 1e6))
+        if (release.notes.isNotEmpty()) Text(release.notes)
+        Spacer(Modifier.height(8.dp))
+        if (step is AppUpdater.Step.Downloading) {
+            LinearProgressIndicator({ step.done }, Modifier.fillMaxWidth().height(8.dp))
+            Text("Downloading ${(step.done * 100).toInt()}%", fontWeight = FontWeight.SemiBold)
+        }
+        if (step is AppUpdater.Step.Failed) Note(step.why, bad)
+        Button({ model.install() }, Modifier.fillMaxWidth().height(56.dp), enabled = !busy) {
+            Text(when (step) { is AppUpdater.Step.Downloading -> "Downloading"; AppUpdater.Step.Installing -> "Installing"; is AppUpdater.Step.Failed -> "Try again"; else -> "Update now" })
+        }
+        if (!busy) Soft({ updater.later(); close() }, Modifier.fillMaxWidth().height(52.dp)) { Text("Not now") }
+    }
+}
+
+/** The version row in Settings. */
+@Composable
+fun VersionCard(model: AppModel) {
+    val updater = model.updater
+    val scope = rememberCoroutineScope()
+    var said by remember { mutableStateOf<String?>(null) }
+    var open by remember { mutableStateOf(false) }
+    Box16 {
+        Label("About")
+        Option("Sift ${BuildConfig.VERSION_NAME}", {
+            if (updater.release != null) open = true else scope.launch { said = updater.check(asked = true); if (updater.release != null) open = true }
+        }, sub = if (updater.checking) "Checking…" else updater.release?.let { "${it.version} is ready to install" } ?: said ?: "Tap to check for updates", enabled = !updater.checking)
+    }
+    if (open) UpdateSheet(model) { open = false }
+}

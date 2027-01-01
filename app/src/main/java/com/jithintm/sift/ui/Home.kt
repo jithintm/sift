@@ -1,0 +1,183 @@
+package com.jithintm.sift.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.PieChart
+import androidx.compose.material.icons.filled.Luggage
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.jithintm.sift.core.*
+import com.jithintm.sift.data.TOGETHER
+
+val listPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 108.dp)
+val listGap = Arrangement.spacedBy(10.dp)
+
+@Composable
+fun HomeScreen(model: AppModel, add: () -> Unit) {
+    var switching by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf<com.jithintm.sift.data.Account?>(null) }
+    renaming?.let { a -> AskText("Name this account", "Name", a.info.name, allowEmpty = true, save = { model.renameAccount(a, it) }) { renaming = null } }
+    val view = model.view
+    Column {
+        Row(Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 68.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                Row(Modifier.combinedClickableOnce({ switching = true }), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                    Box(Modifier.size(44.dp).background(Ink, CircleShape), Alignment.Center) {
+                        Text(model.viewName.take(1).uppercase(), color = heroColor, style = MaterialTheme.typography.titleMedium)
+                    }
+                    Text(model.viewName, style = MaterialTheme.typography.titleLarge)
+                    Icon(Icons.Default.KeyboardArrowDown, "Switch profile")
+                }
+                if (switching) Panel("Profiles", { switching = false }) {
+                    fun go(id: String) { model.show(id); switching = false }
+                    model.profiles.forEach { p -> Option(p.name, { go(p.id) }, chosen = model.viewId == p.id) }
+                    if (model.profiles.size > 1) Option("Together", { go(TOGETHER) }, sub = "All profiles added up", chosen = model.together)
+                    Option("Manage profiles and sharing", { switching = false; model.open(Screen.Profiles) })
+                }
+            }
+            Round({ model.open(Screen.Settings) }) { Icon(Icons.Default.Settings, "Settings") }
+        }
+        if (view.items.isEmpty()) {
+            Welcome(model, add)
+        } else
+        LazyColumn(contentPadding = listPadding, verticalArrangement = listGap) {
+            if (model.updater.offer != null) item { UpdateCard(model) }
+            item { Balance(model, add) { renaming = it } }
+            if (view.accounts.size > 1) item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(view.accounts, key = { it.key }) { a ->
+                        Box16(if (view.accounts.size == 1) Modifier.fillParentMaxWidth() else Modifier.width(220.dp), onClick = { model.account = a.key; model.tab(Screen.Spends) }) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Note(a.label)
+                                    Text(rupees(a.balance), style = MaterialTheme.typography.titleLarge)
+                                    Note("as of ${day(a.asOf)}")
+                                }
+                                IconButton({ renaming = a }) { Icon(Icons.Default.Edit, "Rename", tint = soft) }
+                            }
+                        }
+                    }
+                }
+            }
+            item { MonthCard(model) }
+            view.coverage.gaps().takeLast(2).forEach { gap ->
+                item { Note("No statement for ${day(gap.from)} to ${day(gap.to)}. Add it any time.", bad) }
+            }
+            val review = Insights.needsReview(view.items).size
+            if (review > 0) item { Pill({ model.open(Screen.Review) }) { Text("$review to review") } }
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Latest", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    Pill({ model.search = ""; model.tab(Screen.Spends) }) { Text("See all") }
+                }
+            }
+            items(view.items.take(8), key = { it.id }) { item ->
+                TxnCard(model, item) { model.open(Screen.Detail(item.id, view.items.take(8).map { it.id })) }
+            }
+        }
+    }
+}
+
+/** The balance on the theme's pastel, with the three things done from here underneath. */
+@Composable
+private fun Balance(model: AppModel, add: () -> Unit, rename: (com.jithintm.sift.data.Account) -> Unit) {
+    val view = model.view
+    Card(shape = MaterialTheme.shapes.extraLarge, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest)) {
+        Column(Modifier.padding(6.dp)) {
+            Surface(Modifier.fillMaxWidth(), RoundedCornerShape(26.dp), heroColor, Ink) {
+                Column(Modifier.padding(vertical = 22.dp, horizontal = 16.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+                    Text("Total balance", style = MaterialTheme.typography.titleMedium)
+                    Text(rupees(view.accounts.sumOf { it.balance }), style = MaterialTheme.typography.displayMedium, maxLines = 1)
+                    val only = view.accounts.singleOrNull()
+                    Text(listOfNotNull(only?.label, "up to ${view.coverage.end?.let(::day) ?: "—"}").joinToString(" · "),
+                        if (only != null) Modifier.combinedClickableOnce({ rename(only) }).padding(8.dp) else Modifier, style = MaterialTheme.typography.bodySmall)
+                    Sparkline(view)
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                Action(Icons.Default.Add, "Add PDF", Modifier.weight(1f), add)
+                Action(Icons.Default.PieChart, "Budgets", Modifier.weight(1f)) { model.open(Screen.Budgets) }
+                Action(Icons.Default.Luggage, "Trips", Modifier.weight(1f)) { model.open(Screen.Trips) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Action(icon: ImageVector, name: String, modifier: Modifier, onClick: () -> Unit) {
+    Surface(onClick = onClick, modifier = modifier, shape = MaterialTheme.shapes.medium, color = Color.Transparent) {
+        Column(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+            Icon(icon, null)
+            Text(name, style = MaterialTheme.typography.labelLarge, color = soft)
+        }
+    }
+}
+
+@Composable
+private fun MonthCard(model: AppModel) {
+    val view = model.view
+    if (view.coverage.end == null) return
+    val month = model.latestMonth()
+    val totals = Insights.totals(view.items, view.coverage, month)
+    val limit = view.budgets["Total"]
+    val outlook = Insights.outlook(view.items, view.coverage, view.recurring, limit, model.today())
+        ?.takeIf { java.time.YearMonth.from(it.asOf) == month }
+    Box16(onClick = { model.open(Screen.Budgets) }) {
+        Text(monthName(month) + if (totals.cover == Cover.PARTIAL) " · so far" else "", style = MaterialTheme.typography.labelLarge)
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(rupees(totals.spent), Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
+            limit?.let { Note("budget ${rupees(it)}") }
+        }
+        if (limit != null) Bar(totals.budgeted.toFloat() / limit, if (totals.budgeted > limit) bad else MaterialTheme.colorScheme.secondary)
+        outlook?.let {
+            Note("Month-end forecast ${rupees(it.forecast)}")
+            Note(if (it.stale) "Based on statements up to ${day(it.asOf)}; upload a newer one for today's figure."
+            else it.safePerDay?.let { safe -> "Safe to spend ${rupees(safe)} a day · as of ${shortDay(it.asOf)}" } ?: "Set a budget to see what is safe to spend each day.",
+                if (it.stale) soft else MaterialTheme.colorScheme.secondary)
+        }
+    }
+}
+
+/** The total balance over the covered days, as a small line. */
+@Composable
+private fun Sparkline(view: com.jithintm.sift.data.View) {
+    val points = remember(view) {
+        val last = mutableMapOf<String, Long>()
+        val ordered = Ledger.ordered(view.items.map { it.txn.copy(account = it.accountKey) })
+        // Start from each account's opening balance so that a new account does not look like a jump.
+        ordered.forEach { t -> if (t.account !in last) last[t.account] = t.balance - t.amount }
+        ordered.groupBy { it.date }.toSortedMap().map { (_, list) -> list.forEach { last[it.account] = it.balance }; last.values.sum() }
+    }
+    if (points.size < 2) return
+    val color = Ink
+    Canvas(Modifier.padding(top = 8.dp).size(160.dp, 30.dp)) {
+        val low = points.min()
+        val span = (points.max() - low).coerceAtLeast(1)
+        val path = Path()
+        points.forEachIndexed { i, v ->
+            val x = size.width * i / (points.size - 1)
+            val y = size.height * (1 - (v - low).toFloat() / span)
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(path, color, style = Stroke(3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+    }
+}

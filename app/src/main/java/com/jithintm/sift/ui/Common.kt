@@ -1,0 +1,178 @@
+package com.jithintm.sift.ui
+
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.jithintm.sift.core.*
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+
+private val dayFormat = DateTimeFormatter.ofPattern("d MMM yyyy")
+private val shortFormat = DateTimeFormatter.ofPattern("d MMM")
+private val monthFormat = DateTimeFormatter.ofPattern("MMMM yyyy")
+fun day(d: LocalDate): String = d.format(dayFormat)
+fun shortDay(d: LocalDate): String = d.format(shortFormat)
+fun monthName(m: YearMonth): String = m.format(monthFormat)
+
+val soft @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
+val accent @Composable get() = MaterialTheme.colorScheme.primary
+val bad @Composable get() = MaterialTheme.colorScheme.error
+val isDark @Composable get() = MaterialTheme.colorScheme.background.red < 0.5f
+/** Money in, invested and out, told apart by colour and always labelled. */
+val inColor @Composable get() = Color(if (isDark) 0xFF3FA53F else 0xFF008300)
+val investColor @Composable get() = Color(if (isDark) 0xFF3987E5 else 0xFF2A78D6)
+val outColor @Composable get() = Color(if (isDark) 0xFFE66767 else 0xFFE34948)
+
+@Composable
+fun Box16(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, color: Color? = null, content: @Composable ColumnScope.() -> Unit) {
+    val colors = CardDefaults.cardColors(containerColor = color ?: MaterialTheme.colorScheme.surfaceContainerLowest)
+    val body: @Composable ColumnScope.() -> Unit = { Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp), content = content) }
+    if (onClick == null) Card(modifier.fillMaxWidth(), MaterialTheme.shapes.large, colors, content = body)
+    else Card(onClick, modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, colors = colors, content = body)
+}
+
+@Composable
+fun Label(text: String) = Text(text, color = soft, style = MaterialTheme.typography.labelLarge)
+
+@Composable
+fun Note(text: String, color: Color = soft, modifier: Modifier = Modifier) = Text(text, modifier, color = color, style = MaterialTheme.typography.bodySmall)
+
+@Composable
+fun Pair2(name: String, value: String, color: Color = MaterialTheme.colorScheme.onSurface, onClick: (() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.combinedClickableOnce(onClick).heightIn(min = 40.dp) else Modifier.heightIn(min = 24.dp)),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(name, Modifier.weight(1f).padding(end = 8.dp), color = soft, maxLines = 2)
+        Text(value, color = color, fontWeight = FontWeight.SemiBold, maxLines = 2)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+fun Modifier.combinedClickableOnce(onClick: () -> Unit, onLong: (() -> Unit)? = null) = combinedClickable(onClick = onClick, onLongClick = onLong)
+
+@Composable
+fun Chips(content: @Composable RowScope.() -> Unit) =
+    Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp), Alignment.CenterVertically, content)
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun Choice(text: String, on: Boolean, onClick: () -> Unit) = ToggleButton(on, { onClick() },
+    colors = ToggleButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest)) { Text(text, maxLines = 1) }
+
+@Composable
+fun Pill(onClick: () -> Unit, label: @Composable () -> Unit) = FilledTonalButton(onClick, contentPadding = PaddingValues(horizontal = 16.dp),
+    colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest)) { label() }
+
+@Composable
+fun Tag(text: String) = Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceVariant) {
+    Text(text, Modifier.padding(horizontal = 10.dp, vertical = 4.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+}
+
+/** A round white button. */
+@Composable
+fun Round(onClick: () -> Unit, content: @Composable () -> Unit) =
+    Surface(onClick = onClick, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.size(44.dp)) {
+        Box(contentAlignment = Alignment.Center) { content() }
+    }
+
+@Composable
+fun Header(title: String, model: AppModel? = null, sub: String? = null, actions: @Composable RowScope.() -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 68.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (model != null) { Round({ model.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }; Spacer(Modifier.width(12.dp)) }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            sub?.let { Note(it) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = actions)
+    }
+}
+
+@Composable
+fun MonthStep(model: AppModel) = Row {
+    IconButton({ model.month = model.month.minusMonths(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month") }
+    IconButton({ model.month = model.month.plusMonths(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month") }
+}
+
+@Composable
+fun AccountChips(model: AppModel) {
+    if (model.view.accounts.size < 2) return
+    Chips {
+        Choice("All accounts", model.account == null) { model.account = null }
+        model.view.accounts.forEach { a -> Choice(a.label, model.account == a.key) { model.account = a.key } }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun Bar(fraction: Float, color: Color) = LinearProgressIndicator({ fraction.coerceIn(0f, 1f) }, Modifier.fillMaxWidth().height(6.dp), color = color,
+    trackColor = MaterialTheme.colorScheme.surfaceVariant, drawStopIndicator = {})
+
+@Composable
+fun Meter(name: String, value: String, fraction: Float, color: Color = accent, note: String? = null, onClick: (() -> Unit)? = null) {
+    Column(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.combinedClickableOnce(onClick) else Modifier), Arrangement.spacedBy(5.dp)) {
+        Row {
+            Text(name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(value, fontWeight = FontWeight.SemiBold)
+        }
+        Bar(fraction, color)
+        note?.let { Note(it) }
+    }
+}
+
+/** One payment: its category as a picture, who and when, and how much. */
+@Composable
+fun TxnCard(model: AppModel, item: Item, selected: Boolean = false, dated: Boolean = true, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
+    val t = item.txn
+    Card(
+        Modifier.fillMaxWidth().combinedClickableOnce(onClick, onLong), MaterialTheme.shapes.large,
+        CardDefaults.cardColors(containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest),
+        border = if (selected) BorderStroke(2.dp, accent) else null,
+    ) {
+        Row(Modifier.padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            CategoryBadge(item.category)
+            Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+                Text(item.payee, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Note("${if (dated) "${shortDay(t.date)} · " else ""}${item.category}${if (item.category == Categories.LENT) item.shares.joinToString { " to ${it.person}" } else if (item.shares.isNotEmpty()) " · split" else ""} · ${t.account.substringBefore(':').let { if (it == GPay.WALLET) "UPI Lite" else it }}")
+            }
+            Text((if (t.amount > 0) "+" else "−") + rupees(kotlin.math.abs(t.amount), t.amount % 100 != 0L), color = if (t.amount > 0) inColor else MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleMedium, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+fun AskText(title: String, label: String, start: String = "", number: Boolean = false, secret: Boolean = false, allowEmpty: Boolean = false,
+            valid: (String) -> Boolean = { true }, note: String? = null, save: (String) -> Unit, close: () -> Unit) {
+    var text by remember { mutableStateOf(start) }
+    Sheet(title, "Save", (allowEmpty || text.isNotBlank()) && valid(text.trim()), { save(text.trim()); close() }, close) {
+        note?.let { Text(it) }
+        Field(text, { text = it }, label = label, secret = secret, keyboard = KeyboardOptions(keyboardType = if (number) KeyboardType.Decimal else KeyboardType.Text))
+    }
+}
+
+/** The pastel headline card; its text is always ink. */
+@Composable
+fun OnHero(content: @Composable ColumnScope.() -> Unit) = Surface(Modifier.fillMaxWidth(), MaterialTheme.shapes.extraLarge, heroColor, Ink) {
+    Column(Modifier.padding(20.dp), Arrangement.spacedBy(8.dp), content = content)
+}

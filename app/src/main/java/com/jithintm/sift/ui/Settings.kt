@@ -1,0 +1,144 @@
+package com.jithintm.sift.ui
+
+import android.Manifest
+import android.app.KeyguardManager
+import android.content.Context
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.SaveAlt
+import androidx.compose.material.icons.filled.TableChart
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.jithintm.sift.core.*
+import com.jithintm.sift.data.Backup
+import com.jithintm.sift.extras.Reminders
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+private fun Toggle(name: String, sub: String?, on: Boolean, change: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Text(name); sub?.let { Note(it) } }
+        Flip(on, change)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SettingsScreen(model: AppModel, applyWindowFlags: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val prefs = model.prefs
+    var lock by remember { mutableStateOf(prefs.lock) }
+    var hide by remember { mutableStateOf(prefs.hideRecents) }
+    var remind by remember { mutableStateOf(prefs.remindBills) }
+    var keep by remember { mutableStateOf(prefs.rememberPasswords) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var backupPassword by remember { mutableStateOf("") }
+    var asking by remember { mutableStateOf(false) }
+    var picked by remember { mutableStateOf<ByteArray?>(null) }
+    var word by remember { mutableStateOf("") }
+    var wordCategory by remember { mutableStateOf("Food") }
+    var newCategory by remember { mutableStateOf(false) }
+    var parent by remember { mutableStateOf("") }
+
+    fun write(uri: android.net.Uri, bytes: () -> ByteArray, done: String) = scope.launch {
+        val data = bytes()
+        val ok = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(data) } }.isSuccess }
+        message = if (ok) done else "The file could not be saved."
+    }
+    val saveBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri != null) write(uri, { model.backup(backupPassword) }, "Backup saved.")
+    }
+    val saveCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) write(uri, {
+            val accounts = model.view.accounts.associate { it.info.id to it.info }
+            ("\uFEFF" + Insights.csv(model.view.items, accounts)).toByteArray()
+        }, "Exported. The file is not password protected.")
+    }
+    val pickBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) picked = runCatching { context.contentResolver.openInputStream(uri)!!.use { it.readBytes() } }.getOrNull()
+    }
+    val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        remind = granted; prefs.remindBills = granted; Reminders.schedule(context)
+        if (!granted) message = "Notifications are blocked for this app."
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Header("Settings", model)
+        Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(listPadding), listGap) {
+            Box16 {
+                Label("Safety")
+                Toggle("App lock", "Fingerprint or phone PIN", lock) { on ->
+                    if (on && !(context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isDeviceSecure) message = "Set a screen lock on the phone first."
+                    else { lock = on; prefs.lock = on; applyWindowFlags(); model.refresh() }
+                }
+                Toggle("Hide in recent apps", null, hide) { hide = it; prefs.hideRecents = it; applyWindowFlags() }
+                Toggle("Remember PDF passwords", "Encrypted, on this phone only", keep) { keep = it; prefs.rememberPasswords = it; if (!it) prefs.forgetPasswords() }
+                Toggle("Bill reminders", "A notification up to 2 days before", remind) { on ->
+                    if (on && Build.VERSION.SDK_INT >= 33) notify.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    else { remind = on; prefs.remindBills = on; Reminders.schedule(context) }
+                }
+            }
+            Box16 {
+                Label("Your data")
+                Note(if (model.hub.profiles.isEmpty()) "Stored only on this phone. Uninstalling the app deletes it, so keep a backup."
+                    else "Synced profiles also have an encrypted copy in the cloud. PDFs and passwords never leave this phone.")
+                Option("Back up to a file", { asking = true }, sub = "Locked with a password you choose", icon = Icons.Default.SaveAlt)
+                Option("Restore a backup", { pickBackup.launch(arrayOf("*/*")) }, icon = Icons.Default.Restore)
+                Option("Export CSV for Excel", { saveCsv.launch("expenses.csv") }, sub = model.viewName, icon = Icons.Default.TableChart)
+            }
+            Box16 {
+                Label("Categories")
+                model.view.custom.forEach { (name, of) -> Pair2(if (of.isEmpty()) name else "$of / $name", "Remove", accent) { model.setCategoryDef(name, null) } }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Pick("Under: ${parent.ifEmpty { "nothing" }}", listOf("No parent") + Categories.builtIn, title = "Put the new category under") { parent = if (it == 0) "" else Categories.builtIn[it - 1] }
+                    Soft("Add category", { newCategory = true })
+                }
+            }
+            Box16 {
+                Label("Auto-tag words")
+                Note("A payment containing the word gets it as a tag and goes into the category.")
+                model.view.words.forEach { (w, c) -> Pair2("$w → $c", "Remove", accent) { model.setWord(w, null) } }
+                Field(word, { word = it }, label = "Word")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Pick(wordCategory, model.view.categories) { wordCategory = model.view.categories[it] }
+                    Soft("Add word", { model.setWord(word.trim().lowercase(), wordCategory); word = "" }, enabled = word.trim().length >= 2)
+                }
+            }
+            if (model.view.rules.isNotEmpty()) Box16 {
+                Label("Remembered categories")
+                model.view.rules.forEach { (p, c) -> Pair2("$p → $c", "Forget", accent) { model.forgetRule(p) } }
+            }
+            Box16 {
+                Label("Look")
+                Chips { listOf("system" to "Phone setting", "light" to "Light", "dark" to "Dark").forEach { (k, v) -> Choice(v, model.dark == k) { model.changeDark(k) } } }
+                Chips { palettes.forEachIndexed { i, p -> Choice(p.name, model.palette == i) { model.changePalette(i) } } }
+            }
+            VersionCard(model)
+        }
+    }
+    if (newCategory) AskText("New category", "Name", save = { if (it !in Categories.builtIn) model.setCategoryDef(it, parent) }) { newCategory = false }
+    if (asking) AskText("Lock the backup", "Password, 6 or more characters", secret = true, valid = { it.length >= 6 },
+        note = "If you forget it, the backup cannot be opened.", save = { backupPassword = it; saveBackup.launch("expenses-backup.sift") }) { asking = false }
+    picked?.let { bytes ->
+        AskText("Open backup", "Password", secret = true, save = { password ->
+            scope.launch {
+                val content = withContext(Dispatchers.Default) { Backup.read(bytes, password) }
+                message = if (content == null) "Wrong password, or not a backup file." else { model.restore(content); "Restored." }
+            }
+        }) { picked = null }
+    }
+    message?.let { Message("Settings", it) { message = null } }
+}

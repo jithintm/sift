@@ -1,0 +1,110 @@
+package com.jithintm.sift.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.jithintm.sift.core.*
+
+/** Actions on several payments at once. */
+@Composable
+fun BulkBar(model: AppModel, ids: Set<String>, done: () -> Unit) {
+    var tagging by remember { mutableStateOf(false) }
+    var lending by remember { mutableStateOf(false) }
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp).navigationBarsPadding(), Arrangement.spacedBy(4.dp)) {
+            Label("${ids.size} selected")
+            Chips {
+                Pick("Category", model.view.categories, title = "Category") { val c = model.view.categories[it]; if (c == Categories.LENT) lending = true else { model.setCategory(ids, c); done() } }
+                FilledTonalButton({ lending = true }) { Text("Lent") }
+                FilledTonalButton({ tagging = true }) { Text("Tag") }
+                FilledTonalButton({ model.setOutside(ids, true); done() }) { Text("Outside budget") }
+                if (model.view.trips.isNotEmpty()) Pick("Trip", model.view.trips.map { it.name }) { model.setTrip(ids, model.view.trips[it].id); done() }
+                FilledTonalButton({ model.markReviewed(ids); done() }) { Text("Checked") }
+                Soft("Cancel", done)
+            }
+        }
+    }
+    if (lending) LendSheet(model, ids, { lending = false }, done)
+    if (tagging) AskText("Add a tag", "Tag", save = { model.addTag(ids, it); done() }) { tagging = false }
+}
+
+/** "500", "500-900", ">500" or "<900" in rupees. */
+private fun amountFilter(text: String): ((Long) -> Boolean)? {
+    val t = text.replace(" ", "").replace("₹", "")
+    fun p(s: String) = parseMoney(s)
+    return when {
+        t.startsWith(">") -> p(t.drop(1))?.let { m -> { v: Long -> v >= m } }
+        t.startsWith("<") -> p(t.drop(1))?.let { m -> { v: Long -> v <= m } }
+        "-" in t -> { val a = p(t.substringBefore("-")); val b = p(t.substringAfter("-")); if (a != null && b != null) ({ v: Long -> v in a..b }) else null }
+        else -> p(t)?.let { m -> { v: Long -> v == m } }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SpendsScreen(model: AppModel) {
+    var allTime by remember { mutableStateOf(false) }
+    var direction by remember { mutableIntStateOf(0) }
+    var picking by remember { mutableStateOf(false) }
+    var dates by remember { mutableStateOf<Pair<java.time.LocalDate, java.time.LocalDate>?>(null) }
+    var selected by remember { mutableStateOf(setOf<String>()) }
+    BackHandler(selected.isNotEmpty()) { selected = emptySet() }
+    val inSelection = selected.isNotEmpty()
+    DisposableEffect(inSelection) {
+        model.selecting = inSelection
+        onDispose { model.selecting = false }
+    }
+
+    val term = model.search.trim().removePrefix("#")
+    val amount = amountFilter(term)
+    val list = model.items.filter { i ->
+        val inTime = dates?.let { !i.txn.date.isBefore(it.first) && !i.txn.date.isAfter(it.second) } ?: (allTime || i.month == model.month)
+        inTime && (direction == 0 || (direction == 1) == (i.txn.amount > 0)) && (term.isEmpty() ||
+            amount?.invoke(kotlin.math.abs(i.txn.amount)) == true || i.category.equals(term, true) ||
+            listOf(i.payee, i.txn.narration, i.note, i.trip?.name.orEmpty()).any { it.contains(term, true) } || i.tags.any { it.contains(term, true) })
+    }
+    Column(Modifier.fillMaxSize()) {
+        Header("Transactions") { Soft(if (selected.isEmpty()) "Select all" else "Clear", { selected = if (selected.isEmpty()) list.map { it.id }.toSet() else emptySet() }) }
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), Arrangement.spacedBy(2.dp)) {
+            Field(model.search, { model.search = it }, hint = "Name, tag, amount, 500-900", pill = true, color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                lead = { Icon(Icons.Default.Search, null) }, trail = { if (model.search.isNotEmpty()) IconButton({ model.search = "" }) { Icon(Icons.Default.Close, "Clear search") } })
+            Chips {
+                Choice(monthName(model.month), !allTime && dates == null) { allTime = false; dates = null }
+                Choice("All time", allTime && dates == null) { allTime = true; dates = null }
+                Choice(dates?.let { "${shortDay(it.first)} – ${shortDay(it.second)}" } ?: "Dates", dates != null) { picking = true }
+                Choice("Incoming", direction == 1) { direction = if (direction == 1) 0 else 1 }
+                Choice("Outgoing", direction == 2) { direction = if (direction == 2) 0 else 2 }
+            }
+            AccountChips(model)
+            Row(Modifier.fillMaxWidth()) {
+                if (!allTime && dates == null) MonthStep(model)
+                Note("${list.size} found · spent ${rupees(list.sumOf { it.spend })}", modifier = Modifier.weight(1f).padding(top = 14.dp))
+            }
+        }
+        LazyColumn(Modifier.weight(1f), contentPadding = listPadding, verticalArrangement = listGap) {
+            itemsIndexed(list, key = { _, i -> i.id }) { at, item ->
+              Column {
+                if (at == 0 || list[at - 1].txn.date != item.txn.date)
+                    Text(day(item.txn.date), Modifier.fillMaxWidth().padding(vertical = 4.dp), color = soft, style = MaterialTheme.typography.labelLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                if (at == 0 || list[at - 1].txn.date != item.txn.date) Spacer(Modifier.height(6.dp))
+                fun toggle() { selected = if (item.id in selected) selected - item.id else selected + item.id }
+                TxnCard(model, item, item.id in selected, dated = false, onLong = ::toggle) {
+                    if (selected.isEmpty()) model.open(Screen.Detail(item.id, list.map { it.id })) else toggle()
+                }
+              }
+            }
+        }
+        if (selected.isNotEmpty()) BulkBar(model, selected) { selected = emptySet() }
+    }
+    if (picking) DatesSheet(dates?.first, dates?.second, { a, b -> dates = a to b }) { picking = false }
+}
+

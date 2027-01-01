@@ -1,0 +1,222 @@
+package com.jithintm.sift.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.jithintm.sift.core.*
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import kotlin.math.abs
+
+private class Period(val label: String, val spent: Long, val income: Long, val invested: Long, val cover: Cover)
+
+@Composable
+fun InsightsScreen(model: AppModel) {
+    val view = model.view
+    val items = model.items
+    var yearly by remember { mutableStateOf(false) }
+    val month = model.month
+    val periods = if (!yearly) (5 downTo 0).map { back ->
+        val m = month.minusMonths(back.toLong())
+        val t = Insights.totals(items, view.coverage, m)
+        Period(m.format(DateTimeFormatter.ofPattern("MMM")), t.spent, t.income, t.invested, t.cover)
+    } else (3 downTo 0).map { back ->
+        val year = month.year - back
+        val all = (1..12).map { Insights.totals(items, view.coverage, YearMonth.of(year, it)) }
+        val cover = if (all.all { it.cover == Cover.NONE }) Cover.NONE else if (all.all { it.cover == Cover.FULL }) Cover.FULL else Cover.PARTIAL
+        Period(year.toString(), all.sumOf { it.spent }, all.sumOf { it.income }, all.sumOf { it.invested }, cover)
+    }
+    var chosen by remember(yearly, month) { mutableIntStateOf(periods.lastIndex) }
+    val period = periods[chosen.coerceIn(periods.indices)]
+    val categories = Insights.byCategory(items.filter { if (yearly) it.month.year.toString() == period.label else it.month == month })
+
+    Column(Modifier.fillMaxSize()) {
+        Header("Insights") { MonthStep(model) }
+        LazyColumn(contentPadding = listPadding, verticalArrangement = listGap) {
+            item {
+                Chips {
+                    Choice("Cash flow", true) {}
+                    Pill({ model.open(Screen.Recap) }, { Text("Recap") })
+                    Pill({ model.open(Screen.Budgets) }, { Text("Budgets") })
+                    Pill({ model.open(Screen.Trips) }, { Text("Trips") })
+                }
+            }
+            item { AccountChips(model) }
+            item { Chips { Choice("By month", !yearly) { yearly = false }; Choice("By year", yearly) { yearly = true } } }
+            item {
+                Box16 {
+                    listOf(Triple("In", period.income, inColor), Triple("Invested", period.invested, investColor), Triple("Out", period.spent, outColor)).forEach { (name, v, c) ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(name, Modifier.weight(1f), color = c, fontWeight = FontWeight.Bold)
+                            Text(if (period.cover == Cover.NONE) "—" else rupees(v), style = MaterialTheme.typography.titleLarge, maxLines = 1)
+                        }
+                    }
+                }
+            }
+            item {
+                Box16 {
+                    val left = period.income - period.spent - period.invested
+                    Text(
+                        if (period.cover == Cover.NONE) "No statements for this period"
+                        else (if (left >= 0) "Saved ${rupees(left)}" else "Spent ${rupees(-left)} more than came in") +
+                            (if (period.cover == Cover.PARTIAL) " (part of the period)" else ""),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    CashFlow(periods, chosen) { chosen = it }
+                    Row { periods.forEach { Text(it.label + if (it.cover == Cover.PARTIAL) "*" else "", Modifier.weight(1f), textAlign = TextAlign.Center, color = soft, fontSize = 11.sp) } }
+                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally)) {
+                        Text("● In", color = inColor, fontSize = 12.sp); Text("● Invested", color = investColor, fontSize = 12.sp); Text("● Out", color = outColor, fontSize = 12.sp)
+                    }
+                    Note("Tap a point to read it. * only partly covered by statements; gaps have no line.")
+                }
+            }
+            if (categories.isNotEmpty()) item {
+                Box16 {
+                    Label("Where it went")
+                    categories.forEach { (name, v) ->
+                        Meter(name, rupees(v), v.toFloat() / categories.first().second) { model.search = name; model.tab(Screen.Spends) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Three lines on one scale. Periods with no statements break the line rather than drop to zero. */
+@Composable
+private fun CashFlow(periods: List<Period>, chosen: Int, choose: (Int) -> Unit) {
+    val series = listOf(periods.map { it.income } to inColor, periods.map { it.invested } to investColor, periods.map { it.spent } to outColor)
+    val grid = MaterialTheme.colorScheme.outlineVariant
+    val top = periods.maxOf { maxOf(it.income, it.spent, it.invested) }.coerceAtLeast(1)
+    Note("up to ${rupees(top)}")
+    Box {
+        Canvas(Modifier.fillMaxWidth().height(160.dp)) {
+            val slot = size.width / periods.size
+            fun point(i: Int, v: Long) = Offset(slot * i + slot / 2, 6.dp.toPx() + (size.height - 12.dp.toPx()) * (1 - v.toFloat() / top))
+            for (g in 0..3) drawLine(grid, Offset(0f, size.height * g / 3), Offset(size.width, size.height * g / 3))
+            drawLine(grid, Offset(point(chosen, 0).x, 0f), Offset(point(chosen, 0).x, size.height), 2.dp.toPx())
+            series.forEach { (values, color) ->
+                values.forEachIndexed { i, v ->
+                    if (periods[i].cover == Cover.NONE) return@forEachIndexed
+                    if (i > 0 && periods[i - 1].cover != Cover.NONE) drawLine(color, point(i - 1, values[i - 1]), point(i, v), 2.dp.toPx())
+                    drawCircle(color, 4.dp.toPx(), point(i, v))
+                }
+            }
+        }
+        Row(Modifier.matchParentSize()) { periods.indices.forEach { i -> Box(Modifier.weight(1f).fillMaxHeight().combinedClickableOnce({ choose(i) })) } }
+    }
+}
+
+@Composable
+fun RecapScreen(model: AppModel) {
+    val view = model.view
+    val month = model.month
+    val items = model.items.filter { it.month == month }
+    val now = Insights.totals(model.items, view.coverage, month)
+    val before = Insights.totals(model.items, view.coverage, month.minusMonths(1))
+    // A partly covered month would make every change look like a fall, so only whole months are compared.
+    val comparable = now.cover == Cover.FULL && before.cover == Cover.FULL
+    val old = Insights.byCategory(model.items.filter { it.month == month.minusMonths(1) }).toMap()
+    val new = Insights.byCategory(items).toMap()
+    val changes = (old.keys + new.keys).map { it to (new[it] ?: 0) - (old[it] ?: 0) }.filter { it.second != 0L }.sortedByDescending { abs(it.second) }.take(5)
+    val payees = Insights.byPayee(items).take(5)
+    val dearer = view.recurring.filter { it.dearer }
+    val unusual = Insights.unusual(model.items).filter { it.month == month }
+    val tags = items.flatMap { i -> i.tags.map { it to i.spend } }.groupBy({ it.first }, { it.second }).map { it.key to it.value.sum() }.filter { it.second > 0 }.sortedByDescending { it.second }.take(10)
+    Column(Modifier.fillMaxSize()) {
+        Header("Recap", model, monthName(month)) { MonthStep(model) }
+        LazyColumn(contentPadding = listPadding, verticalArrangement = listGap) {
+            if (now.cover == Cover.NONE) { item { Note("No statements for this month.") }; return@LazyColumn }
+            item {
+                Box16 {
+                    Text("You spent ${rupees(now.spent)}, received ${rupees(now.income)} and invested ${rupees(now.invested)}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                    if (comparable && before.spent > 0) Note("${abs(now.spent - before.spent) * 100 / before.spent}% ${if (now.spent <= before.spent) "less" else "more"} than the month before", if (now.spent <= before.spent) inColor else bad)
+                    else Note(if (now.cover == Cover.PARTIAL) "This month is only partly covered, so it is not compared." else "The month before is not fully covered, so there is no comparison.")
+                }
+            }
+            if (comparable && changes.isNotEmpty()) item { Box16 { Label("What changed"); changes.forEach { (c, d) -> Pair2(c, (if (d > 0) "▲ " else "▼ ") + rupees(abs(d)), if (d > 0) bad else inColor) } } }
+            if (payees.isNotEmpty()) item {
+                Box16 { Label("Top places"); payees.forEach { (p, total, n) -> Pair2("$p · $n", rupees(total)) { model.search = p; model.tab(Screen.Spends) } } }
+            }
+            if (dearer.isNotEmpty() || unusual.isNotEmpty()) item {
+                Box16 {
+                    Label("Watch out")
+                    dearer.forEach { Pair2("${it.payee} price rose", "${rupees(it.usual)} → ${rupees(it.amount)}") }
+                    unusual.take(5).forEach { i -> Pair2("Unusually large: ${i.payee}", rupees(i.spend)) { model.open(Screen.Detail(i.id, listOf(i.id))) } }
+                }
+            }
+            if (tags.isNotEmpty()) item { Box16 { Label("By tag"); tags.forEach { (tag, v) -> Pair2("#$tag", rupees(v)) { model.search = tag; model.tab(Screen.Spends) } } } }
+        }
+    }
+}
+
+@Composable
+fun BudgetsScreen(model: AppModel) {
+    val view = model.view
+    val month = model.month
+    var editing by remember { mutableStateOf<String?>(null) }
+    val items = view.items.filter { it.month == month }
+    val totals = Insights.totals(view.items, view.coverage, month)
+    val outlook = Insights.outlook(view.items, view.coverage, view.recurring, view.budgets["Total"], model.today())?.takeIf { YearMonth.from(it.asOf) == month }
+    fun used(name: String) = if (name == "Total") totals.budgeted else Insights.used(items, name, view.custom)
+    val names = view.categories.filter { it !in Categories.ignored && it !in setOf("Salary", "Interest", Categories.INVEST) }
+    val set = names.filter { it in view.budgets }
+    val unset = names.filter { it !in view.budgets && used(it) > 0 }
+    val outside = items.filter { it.spend > 0 && it.spend != it.budgeted }
+    @Composable fun meter(name: String, label: String) {
+        val limit = view.budgets.getValue(name)
+        val u = used(name)
+        val color = if (u > limit) bad else if (u * 5 >= limit * 4) androidx.compose.ui.graphics.Color(0xFFB26B00) else accent
+        Meter(label, "${rupees(u)} / ${rupees(limit)}", u.toFloat() / limit, color,
+            if (u > limit) "${rupees(u - limit)} over" else if (u * 5 >= limit * 4) "Close to the limit" else null) { editing = name }
+    }
+    Column(Modifier.fillMaxSize()) {
+        Header("Budgets", model) { MonthStep(model) }
+        LazyColumn(contentPadding = listPadding, verticalArrangement = listGap) {
+            if (totals.cover != Cover.FULL) item { Note(if (totals.cover == Cover.NONE) "No statements for ${monthName(month)}." else "${monthName(month)} is only partly covered by statements.") }
+            item {
+                Box16 {
+                    Label("All spending")
+                    if ("Total" in view.budgets) meter("Total", "This month")
+                    else FilledTonalButton({ editing = "Total" }) { Text("Set a monthly budget · ${rupees(totals.budgeted)} spent") }
+                    outlook?.let {
+                        Pair2("Month-end forecast", rupees(it.forecast))
+                        Pair2("Bills still due", rupees(it.billsLeft))
+                        it.safePerDay?.let { s -> Pair2("Safe to spend per day", rupees(s), accent) }
+                        Note("As of ${day(it.asOf)}" + if (it.stale) ". Upload a newer statement for today's figures." else "")
+                    }
+                }
+            }
+            if (set.isNotEmpty()) item { Box16 { set.forEach { meter(it, view.custom[it]?.takeIf(String::isNotEmpty)?.let { p -> "$p / $it" } ?: it) } } }
+            item {
+                Box16 {
+                    Label("Set a category limit")
+                    unset.forEach { Option(it, { editing = it }, icon = knownIcon(it), trailing = "${rupees(used(it))} spent") }
+                    Pick("Choose category", names) { editing = names[it] }
+                }
+            }
+            if (outside.isNotEmpty()) item {
+                Box16 {
+                    Pair2("Outside budget", rupees(outside.sumOf { it.spend - it.budgeted }))
+                    outside.forEach { i -> Pair2("${i.payee}${i.trip?.let { " · ${it.name}" } ?: ""}", rupees(i.spend)) { model.open(Screen.Detail(i.id, outside.map { it.id })) } }
+                    Note("Counts as spent, not against limits.")
+                }
+            }
+        }
+    }
+    editing?.let { name ->
+        AskText(if (name == "Total") "Monthly budget" else "Budget for $name", "Rupees a month, empty to remove",
+            view.budgets[name]?.let { (it / 100).toString() } ?: "", number = true, allowEmpty = true,
+            valid = { it.isEmpty() || parseMoney(it) != null }, save = { model.setBudget(name, parseMoney(it)?.takeIf { v -> v > 0 }) }) { editing = null }
+    }
+}

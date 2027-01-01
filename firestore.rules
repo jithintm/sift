@@ -1,0 +1,67 @@
+rules_version = '2';
+// Every profile is closed to all but its members. The contents are encrypted on the phone before they arrive.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /profiles/{profile} {
+      function signedIn() { return request.auth != null; }
+      function me() { return request.auth.uid; }
+      function email() { return request.auth.token.email.lower(); }
+      function invited(d) { return request.auth.token.email_verified == true && email() in d.invited; }
+      function now() { return get(/databases/$(database)/documents/profiles/$(profile)).data; }
+      function member() { return signedIn() && me() in now().members; }
+      function owner() { return member() && me() == now().owner; }
+      function shaped() { return request.resource.data.keys().hasOnly(['owner', 'members', 'invited', 'emails']); }
+      function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+      function onlyMyEmailChanged() { return request.resource.data.emails.diff(resource.data.emails).affectedKeys().hasOnly([me()]); }
+
+      function byOwner() {
+        return me() == resource.data.owner && request.resource.data.owner == resource.data.owner
+          && me() in request.resource.data.members;
+      }
+      // An invited person may add themselves, and nothing else.
+      function joining() {
+        return invited(resource.data) && changed().hasOnly(['members', 'emails']) && onlyMyEmailChanged()
+          && request.resource.data.emails[me()] == email()
+          && request.resource.data.members.toSet() == resource.data.members.toSet().union([me()].toSet());
+      }
+      // A member may take themselves off, and nothing else.
+      function leaving() {
+        return me() in resource.data.members && me() != resource.data.owner
+          && changed().hasOnly(['members', 'invited', 'emails']) && onlyMyEmailChanged()
+          && request.resource.data.members.toSet() == resource.data.members.toSet().difference([me()].toSet())
+          && request.resource.data.invited.toSet() == resource.data.invited.toSet().difference([email()].toSet());
+      }
+
+      allow get: if signedIn() && (resource == null || me() in resource.data.members || invited(resource.data));
+      allow list: if signedIn() && (me() in resource.data.members || invited(resource.data));
+      allow create: if signedIn() && shaped() && request.resource.data.owner == me()
+        && request.resource.data.members == [me()] && request.resource.data.invited == [];
+      allow update: if signedIn() && shaped() && (byOwner() || joining() || leaving());
+      allow delete: if signedIn() && me() == resource.data.owner;
+
+      match /batches/{batch} {
+        allow read: if member();
+        allow create: if member() && request.resource.data.keys().hasOnly(['uid', 'device', 'at', 'data'])
+          && request.resource.data.uid == me() && request.resource.data.at == request.time
+          && request.resource.data.data is bytes && request.resource.data.data.size() < 900000;
+        allow delete: if owner();
+      }
+      match /devices/{device} {
+        allow read: if member();
+        allow create: if member() && request.resource.data.uid == me();
+        allow update: if member() && resource.data.uid == me() && request.resource.data.uid == me();
+        allow delete: if member() && (me() == now().owner || resource == null || resource.data.uid == me());
+      }
+      match /keys/{device} {
+        // A key may be handed over by the owner, or between one person's own phones.
+        function mine() { return get(/databases/$(database)/documents/profiles/$(profile)/devices/$(device)).data.uid == me(); }
+        allow read: if member();
+        allow write: if member() && (me() == now().owner || mine());
+      }
+      match /secret/recovery {
+        allow read: if member();
+        allow write: if owner();
+      }
+    }
+  }
+}

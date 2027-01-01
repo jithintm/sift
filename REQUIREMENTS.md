@@ -1,0 +1,41 @@
+# Sift (working name): approved requirements, 2026-12-31
+
+## Statements
+- Source of every transaction is an uploaded bank PDF. No manual entry, no SMS.
+- Banks: HDFC, SBI, IDFC FIRST, Federal (savings). Password-protected PDFs. Preview before saving.
+- Upload any time, in any order: overlaps never duplicate, older statements fill gaps, edits survive.
+- Missing periods show as "no data", not zero, and do not distort comparisons or subscription detection.
+
+## Organising
+- Auto categories and tags; own categories and subcategories; clean payee names.
+- Tags, notes, bulk edit, review queue, undo, search by text, amount and date.
+- Refunds linked to purchases; spend per shop or person.
+- Outside budget: any payment can be excluded from budgets; own list and total; still counts as spent.
+- Trips and events: ad hoc, optional dates and budget, suggests payments in the dates, splittable,
+  outside monthly budgets unless chosen otherwise.
+
+## People and accounts
+- Multiple profiles, each with several bank accounts; together or one at a time.
+- Transfers between own accounts excluded.
+- Splits, part payments, paid marks, "who owes me", repayment matching. Couple view.
+
+## Calendar and insights
+- Calendar: daily spend and money in, tap a day, bills upcoming / overdue / paid.
+- Monthly recap, trends, money in / invested / out, category changes, unusual spends, price rises.
+- Budgets, month-end forecast, safe to spend today (show the data date; say when too old).
+
+## Safety and extras
+- App lock, backup file, CSV/Excel export, statement passwords remembered on the phone only.
+- Home screen widget, dark mode, colour themes.
+- UX follows Fold's patterns (own branding).
+
+## Sync (Firebase, Google sign-in)
+- Per profile: Phone only (default, nothing uploaded) / Sync my devices / Shared (by Google email).
+- End-to-end encrypted on the phone; per-device key pair; profile key wrapped for each member.
+- New device: approve from an existing one, or a recovery code.
+- PDFs and passwords never uploaded. Turning sync off deletes the cloud copy.
+- Usable by anyone without signing in; signed-in users cannot read each other's data.
+
+## Not included
+Manual cash entry, credit card statements, salary-day month, GPay/PhonePe statements, SMS,
+share-from-Gmail import, upload reminders.

@@ -1,0 +1,318 @@
+package com.jithintm.sift.ui
+
+import android.app.Application
+import android.net.Uri
+import androidx.compose.runtime.*
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.jithintm.sift.core.*
+import com.jithintm.sift.data.*
+import com.jithintm.sift.extras.refreshOutside
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.YearMonth
+import java.util.UUID
+
+sealed interface ImportState {
+    data object Reading : ImportState
+    data class Password(val uri: Uri, val wrong: Boolean) : ImportState
+    data class Preview(val statement: Statement, val profile: String, val bank: String, val digits: String) : ImportState
+    data class Wallet(val statement: GPayStatement, val profile: String) : ImportState
+    data class Failed(val message: String) : ImportState
+}
+
+sealed interface Screen {
+    data object Home : Screen
+    data object Spends : Screen
+    data object Calendar : Screen
+    data object Insights : Screen
+    data object Owes : Screen
+    data class Detail(val id: String, val list: List<String>) : Screen
+    data object Review : Screen
+    data object Bills : Screen
+    data object Budgets : Screen
+    data object Recap : Screen
+    data object Trips : Screen
+    data class Trip(val id: String) : Screen
+    data object Profiles : Screen
+    data object Settings : Screen
+}
+
+class AppModel(app: Application) : AndroidViewModel(app) {
+    val prefs = Prefs(app)
+    private val db = Db(app)
+    val library = Library(db, prefs.device)
+    val hub = SyncHub(app, library, db, prefs) { refresh() }
+    private var soon: Job? = null
+
+    val updater = AppUpdater(app, prefs).also { u -> InstallResult.failed = { u.step = AppUpdater.Step.Failed("Android didn't install it. Try again.") } }
+    /** Runs with the app, so that closing the sheet does not stop the download. */
+    fun install() { viewModelScope.launch { updater.install() } }
+    fun lookForUpdate() { viewModelScope.launch { updater.check() } }
+
+    /** Sends what has changed a moment later, so that a burst of edits goes together. */
+    private fun syncSoon() {
+        if (hub.me == null || hub.profiles.isEmpty()) return
+        soon?.cancel()
+        soon = viewModelScope.launch { delay(3_000); hub.run() }
+    }
+
+    /** Runs while the app is on screen, so that what a spouse changes turns up. */
+    suspend fun keepSynced() {
+        while (true) {
+            if (hub.me != null) hub.run()
+            delay(45_000)
+        }
+    }
+
+    /** Google's answer arrives a moment after the sheet closes. */
+    suspend fun awaitSignIn() {
+        repeat(40) {
+            hub.signedIn()
+            if (hub.me != null) { hub.run(); return }
+            delay(250)
+        }
+        hub.problem = "Sign-in didn't finish. Try again."
+    }
+
+    var profiles by mutableStateOf(library.profiles)
+        private set
+    var viewId by mutableStateOf(prefs.view.takeIf { v -> v == TOGETHER && library.profiles.size > 1 || library.profiles.any { it.id == v } } ?: library.profiles.first().id)
+        private set
+    var view by mutableStateOf(library.view(viewId))
+        private set
+    var account by mutableStateOf<String?>(null)
+    var month by mutableStateOf(latestMonth())
+    var importing by mutableStateOf<ImportState?>(null)
+    var dark by mutableStateOf(prefs.dark)
+        private set
+    var palette by mutableIntStateOf(prefs.palette)
+        private set
+    var locked by mutableStateOf(prefs.lock)
+
+    val stack = mutableStateListOf<Screen>(Screen.Home)
+    fun open(screen: Screen) { stack.add(screen) }
+    fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    fun tab(screen: Screen) { stack.clear(); stack.add(Screen.Home); if (screen != Screen.Home) stack.add(screen) }
+    var search by mutableStateOf("")
+    /** Several payments are being picked, and their actions take the bottom of the screen. */
+    var selecting by mutableStateOf(false)
+
+    /** The last change that can be undone, with what to call it. */
+    var undo by mutableStateOf<Pair<String, List<Change>>?>(null)
+
+    val items: List<Item> get() = account?.let { key -> view.items.filter { it.accountKey == key } } ?: view.items
+    val together: Boolean get() = viewId == TOGETHER
+    val viewName: String get() = if (together) "Together" else profiles.first { it.id == viewId }.name
+    /** Where things that belong to the view, such as budgets, are written. */
+    private val home: String get() = viewId
+
+    fun item(id: String) = view.items.firstOrNull { it.id == id }
+    fun latestMonth(): YearMonth {
+        val end = view.coverage.end ?: return YearMonth.now()
+        val month = YearMonth.from(end)
+        val hasEarlier = view.items.any { it.month == month.minusMonths(1) }
+        return if (end.dayOfMonth <= 5 && hasEarlier) month.minusMonths(1) else month
+    }
+    fun today(): LocalDate = LocalDate.now()
+
+    fun refresh() {
+        profiles = library.profiles
+        if (viewId != TOGETHER && profiles.none { it.id == viewId } || viewId == TOGETHER && profiles.size < 2) viewId = profiles.first().id
+        view = library.view(viewId)
+        if (view.accounts.none { it.key == account }) account = null
+        refreshOutside(getApplication())
+    }
+
+    fun show(id: String) {
+        viewId = id
+        prefs.view = id
+        account = null
+        undo = null
+        refresh()
+        month = latestMonth()
+    }
+
+    private fun change(changes: List<Change>, label: String? = null) {
+        if (changes.isEmpty()) return
+        val back = library.apply(changes)
+        undo = label?.let { it to back }
+        refresh()
+        syncSoon()
+    }
+
+    fun doUndo() {
+        undo?.let { library.apply(it.second) }
+        undo = null
+        refresh()
+        syncSoon()
+    }
+
+    private fun value(v: Any) = mapOf("v" to v)
+    private fun each(ids: Collection<String>, kind: String, label: String, body: (Item) -> Map<String, Any>?) =
+        change(ids.mapNotNull(::item).map { Change(it.profile, kind, it.id, body(it)) }, label)
+
+    /** With [always], later and earlier payments to the same place follow too. */
+    fun setCategory(ids: Collection<String>, category: String, always: Boolean = false) {
+        val picked = ids.mapNotNull(::item)
+        // A loan turned back into something else is no longer owed.
+        val unlent = picked.filter { it.category == Categories.LENT }.flatMap { i -> i.shares.map { Change(i.profile, Kind.SHARE, it.id, null) } }
+        if (!always) return change(picked.map { Change(it.profile, Kind.CATEGORY_OF, it.id, value(category)) } + unlent, "Category set")
+        val changes = picked.map { it.profile to it.payee }.distinct().flatMap { (profile, payee) ->
+            listOf(Change(profile, Kind.RULE, payee, value(category))) +
+                view.items.filter { it.profile == profile && it.payee == payee && it.chosen }.map { Change(profile, Kind.CATEGORY_OF, it.id, null) }
+        }
+        change(changes + unlent, "Category set for every payment there")
+    }
+
+    /** The whole of each payment is owed back by one person. Never remembered for the payee. */
+    fun lend(ids: Collection<String>, person: String) = change(ids.mapNotNull(::item).filter { it.txn.amount < 0 }.flatMap { i ->
+        i.shares.map { Change(i.profile, Kind.SHARE, it.id, null) } + listOf(
+            Change(i.profile, Kind.CATEGORY_OF, i.id, value(Categories.LENT)),
+            Change(i.profile, Kind.SHARE, UUID.randomUUID().toString(), shareBody(Share("", i.id, person.trim(), -i.txn.amount, false))))
+    }, "Lent to ${person.trim()}")
+
+    /** People already owed by or owing, to pick from. */
+    val people: List<String> get() = Insights.debts(view.items).map { it.person }
+
+    fun markReviewed(ids: Collection<String>) = each(ids, Kind.REVIEWED, "Marked as checked") { value(true) }
+    fun setNote(id: String, note: String) {
+        if (item(id)?.note != note) each(listOf(id), Kind.NOTE, "Note saved") { if (note.isEmpty()) null else value(note) }
+    }
+    fun addTag(ids: Collection<String>, tag: String) = change(ids.mapNotNull(::item).map { i ->
+        val old = library.records[i.profile]?.get("${Kind.TAGS}/${i.id}")?.takeUnless { it.deleted }?.list("v").orEmpty()
+        Change(i.profile, Kind.TAGS, i.id, value((old + tag.trim().removePrefix("#").lowercase()).distinct()))
+    }, "Tag added")
+    fun removeTag(id: String, tag: String) = each(listOf(id), Kind.TAGS, "Tag removed") { i ->
+        value(library.records[i.profile]?.get("${Kind.TAGS}/${i.id}")?.list("v").orEmpty() - tag)
+    }
+    fun setOutside(ids: Collection<String>, outside: Boolean) =
+        each(ids, Kind.OUTSIDE, if (outside) "Moved outside budget" else "Back in budget") { value(outside) }
+    fun setTrip(ids: Collection<String>, trip: String?) = each(ids, Kind.TRIP_OF, "Trip updated") { trip?.let(::value) }
+    fun linkRefund(credit: String, debit: String?) = each(listOf(credit), Kind.REFUND, "Refund updated") { debit?.let(::value) }
+
+    fun rename(item: Item, name: String) {
+        // The alias is keyed by the automatic name, so renaming twice still works.
+        val original = Categories.payee(item.txn.narration)
+        val changes = mutableListOf(Change(item.profile, Kind.ALIAS, original, name.trim().takeIf { it.isNotEmpty() && it != original }?.let(::value)))
+        view.rules[item.payee]?.let { changes.add(Change(item.profile, Kind.RULE, name.trim().ifEmpty { original }, value(it))) }
+        change(changes, "Renamed")
+    }
+
+    private fun shareBody(s: Share) = mapOf("txn" to s.txn, "person" to s.person, "amount" to s.amount, "paid" to s.paid)
+    private fun shareChange(s: Share, body: Map<String, Any>?) = item(s.txn)?.let { Change(it.profile, Kind.SHARE, s.id, body) }
+
+    fun addShares(item: Item, shares: List<Pair<String, Long>>) = change(shares.map { (person, amount) ->
+        Change(item.profile, Kind.SHARE, UUID.randomUUID().toString(), shareBody(Share("", item.id, person, amount, false)))
+    }, "Split saved")
+    fun setPaid(share: Share, paid: Boolean) = change(listOfNotNull(shareChange(share, shareBody(share.copy(paid = paid)))), "Split updated")
+    fun removeShare(share: Share) = change(listOfNotNull(shareChange(share, null)), "Share removed")
+    fun repay(debt: Debt, amount: Long, credit: String? = null) {
+        val changes = Insights.repay(debt, amount) { UUID.randomUUID().toString() }.mapNotNull { shareChange(it, shareBody(it)) }.toMutableList()
+        credit?.let(::item)?.let { changes.add(Change(it.profile, Kind.CATEGORY_OF, it.id, value(Categories.REPAID))) }
+        change(changes, "Payment recorded")
+    }
+
+    fun setBudget(name: String, limit: Long?) = change(listOf(Change(home, Kind.BUDGET, name, limit?.let(::value))), "Budget saved")
+
+    private fun owners() = if (together) profiles.map { it.id } else listOf(viewId)
+    fun saveTrip(trip: Trip, profile: String = owners().first()) {
+        val owner = library.records.entries.firstOrNull { "${Kind.TRIP}/${trip.id}" in it.value }?.key ?: profile
+        change(listOf(Change(owner, Kind.TRIP, trip.id, mapOf("name" to trip.name, "from" to (trip.from?.toEpochDay() ?: 0L),
+            "to" to (trip.to?.toEpochDay() ?: 0L), "budget" to trip.budget, "inBudget" to trip.inBudget))), "Trip saved")
+    }
+    fun deleteTrip(id: String) = change(owners().map { Change(it, Kind.TRIP, id, null) }, "Trip deleted")
+
+    private fun everywhere(kind: String, id: String, body: Map<String, Any>?, label: String) =
+        change(owners().map { Change(it, kind, id, body) }, label)
+    fun setWord(word: String, category: String?) = everywhere(Kind.WORD, word, category?.let(::value), "Word updated")
+    fun forgetRule(payee: String) = everywhere(Kind.RULE, payee, null, "Rule removed")
+    fun setCategoryDef(name: String, parent: String?) =
+        everywhere(Kind.CATEGORY, name, parent?.let { mapOf("parent" to it) }, "Categories updated")
+    fun notABill(payee: String) = everywhere(Kind.NOT_BILL, payee, value(true), "Removed from bills")
+
+    fun renameAccount(a: Account, name: String) =
+        change(listOf(Change(a.profile, Kind.ACCOUNT, a.info.id, mapOf("name" to name.trim(), "holder" to a.info.holder))), "Account renamed")
+
+    fun addProfile(name: String) { library.addProfile(name); refresh() }
+    fun renameProfile(p: Profile, name: String) { library.saveProfile(p.copy(name = name)); refresh(); syncSoon() }
+    fun deleteProfile(id: String) { library.deleteProfile(id); undo = null; refresh() }
+
+    fun changeDark(v: String) { prefs.dark = v; dark = v }
+    fun changePalette(v: Int) { prefs.palette = v; palette = v; refreshOutside(getApplication()) }
+
+    // Import
+
+    fun read(uri: Uri, typed: String = "") {
+        importing = ImportState.Reading
+        viewModelScope.launch {
+            importing = withContext(Dispatchers.Default) {
+                val app = getApplication<Application>()
+                try {
+                    var used = typed
+                    fun words(password: String) = app.contentResolver.openInputStream(uri)!!.use { PdfReader.words(app, it, password) }
+                    val pages = try {
+                        words(typed)
+                    } catch (e: PasswordNeeded) {
+                        // Try the passwords that opened earlier statements.
+                        if (typed.isNotEmpty()) throw e
+                        prefs.passwords().firstNotNullOfOrNull { p -> runCatching { words(p).also { used = p } }.getOrNull() } ?: throw e
+                    }
+                    val lines = GPay.lines(pages)
+                    if (GPay.matches(lines)) return@withContext ImportState.Wallet(GPay.parse(lines), if (together) profiles.first().id else viewId)
+                    val statement = Parser.parse(pages)
+                    prefs.remember(used)
+                    // Offer the profile that already has this account, else the one in view.
+                    val id = "${statement.bank}:${statement.account}"
+                    val owner = profiles.firstOrNull { "${Kind.ACCOUNT}/$id" in library.records[it.id].orEmpty() }
+                    ImportState.Preview(statement, if (together) (owner ?: profiles.first()).id else viewId, statement.bank, statement.account)
+                } catch (e: PasswordNeeded) {
+                    ImportState.Password(uri, typed.isNotEmpty())
+                } catch (e: UnreadableStatement) {
+                    ImportState.Failed(e.message!!)
+                } catch (e: Exception) {
+                    ImportState.Failed("The file could not be read (${e.javaClass.simpleName}).")
+                }
+            }
+        }
+    }
+
+    fun plan(p: ImportState.Preview): com.jithintm.sift.core.Import =
+        Importer.plan(p.statement, "${p.bank}:${p.digits}", library.records[p.profile].orEmpty(), prefs.device, System.currentTimeMillis())
+
+    fun plan(p: ImportState.Wallet) = GPay.plan(p.statement, library.records[p.profile].orEmpty(), prefs.device, System.currentTimeMillis())
+
+    fun confirm(p: ImportState.Wallet) = save(p.profile, plan(p).records)
+
+    fun confirm(p: ImportState.Preview) = save(p.profile, plan(p).records)
+
+    private fun save(profile: String, records: List<Record>) {
+        library.merge(profile, records)
+        syncSoon()
+        importing = null
+        undo = null
+        if (!together && viewId != profile) show(profile) else refresh()
+        month = latestMonth()
+    }
+
+    // Backup
+
+    fun backup(password: String): ByteArray = Backup.write(library.profiles, library.records, password)
+
+    /** Merges a backup in; for each record the newer copy is kept. */
+    fun restore(content: List<Pair<Profile, List<Record>>>) {
+        // A fresh install has one empty profile of its own, which the backup replaces.
+        val empty = library.profiles.filter { library.empty(it.id) }
+        content.forEach { (p, records) ->
+            if (p.id != TOGETHER) library.saveProfile(p)
+            library.merge(p.id, records)
+        }
+        empty.filter { e -> content.none { it.first.id == e.id } }.forEach { library.deleteProfile(it.id) }
+        refresh()
+        month = latestMonth()
+    }
+}
