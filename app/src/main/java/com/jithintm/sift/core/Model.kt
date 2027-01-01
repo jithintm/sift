@@ -62,6 +62,8 @@ class Snapshot(records: Collection<Record>) {
     val refunds = values(Kind.REFUND)
     val shares = of(Kind.SHARE).map { Share(it.id, it.str("txn"), it.str("person"), it.long("amount"), it.flag("paid")) }
     val reviewed = of(Kind.REVIEWED).map { it.id }.toSet()
+    /** Left unsorted on purpose, so no longer asked about. */
+    val skipped = of(Kind.REVIEWED).filter { it.flag("skipped") }.map { it.id }.toSet()
     val rules = values(Kind.RULE)
     val words = values(Kind.WORD)
     val aliases = values(Kind.ALIAS)
@@ -91,9 +93,12 @@ data class Item(
     val shares: List<Share> = emptyList(),
     /** Money that came back for this payment through linked refunds. */
     val refunded: Long = 0,
+    /** For a card bill, the part that is for card payments listed on their own. */
+    val covered: Long = 0,
     /** For a refund, the payment it belongs to. */
     val refundOf: String? = null,
     val reviewed: Boolean = false,
+    val skipped: Boolean = false,
     val chosen: Boolean = false,
 ) {
     val id: String get() = txn.id
@@ -105,7 +110,7 @@ data class Item(
     /** What the user spent: the payment less other people's shares and refunds. */
     val spend: Long
         get() = if (txn.amount >= 0 || moves || category == Categories.INVEST) 0
-        else (-txn.amount - shares.sumOf { it.amount } - refunded).coerceAtLeast(0)
+        else (-txn.amount - shares.sumOf { it.amount } - refunded - covered).coerceAtLeast(0)
     val invested: Long get() = if (txn.amount < 0 && category == Categories.INVEST) -txn.amount else 0
     val income: Long get() = if (txn.amount <= 0 || moves || refundOf != null) 0 else txn.amount
     /** The part of the spend that counts against monthly budgets. */

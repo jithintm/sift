@@ -99,6 +99,7 @@ fun DetailScreen(model: AppModel, screen: Screen.Detail) {
                         Pick(item.trip?.name ?: "None", listOf("None") + trips.map { it.name }) { model.setTrip(listOf(item.id), if (it == 0) null else trips[it - 1].id) }
                     }
                     if (item.refunded > 0) Pair2("Refunded", rupees(item.refunded, true), inColor)
+                    if (item.covered > 0) Pair2("Card payments listed one by one", rupees(item.covered, true))
                 } else {
                     val of = item.refundOf?.let(model::item)
                     if (of != null) {

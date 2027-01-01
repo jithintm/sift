@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -32,7 +33,10 @@ fun short(paise: Long): String {
 fun CalendarScreen(model: AppModel) {
     val view = model.view
     val month = model.month
-    var chosen by remember(month) { mutableStateOf(view.coverage.end?.takeIf { java.time.YearMonth.from(it) == month } ?: month.atDay(1)) }
+    var picked by rememberSaveable { mutableStateOf<java.time.LocalDate?>(null) }
+    // A day picked in another month no longer counts.
+    val chosen = picked?.takeIf { java.time.YearMonth.from(it) == month }
+        ?: view.coverage.end?.takeIf { java.time.YearMonth.from(it) == month } ?: month.atDay(1)
     val byDay = model.items.filter { it.month == month }.groupBy { it.txn.date }
     val billDays = Insights.bills(view.recurring, view.coverage, month, model.today()).groupBy { it.date }
     val accounts = view.accounts.map { it.key }.filter { model.account == null || it == model.account }
@@ -57,7 +61,7 @@ fun CalendarScreen(model: AppModel) {
                                     val spent = list.sumOf { it.spend }
                                     val income = list.sumOf { it.income }
                                     Surface(
-                                        onClick = { chosen = d }, modifier = Modifier.weight(1f).height(54.dp), shape = RoundedCornerShape(8.dp),
+                                        onClick = { picked = d }, modifier = Modifier.weight(1f).height(54.dp), shape = RoundedCornerShape(8.dp),
                                         color = when {
                                             d == chosen -> MaterialTheme.colorScheme.primaryContainer
                                             !hasData(d) -> MaterialTheme.colorScheme.surfaceContainerHighest
@@ -116,7 +120,7 @@ private fun BillCard(model: AppModel, bill: Bill, remove: (() -> Unit)? = null) 
 @Composable
 fun BillsScreen(model: AppModel) {
     val view = model.view
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
     var removing by remember { mutableStateOf<String?>(null) }
     val today = model.today()
     val months = (-1L..1L).map { java.time.YearMonth.from(today).plusMonths(it) }

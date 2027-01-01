@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -19,7 +20,7 @@ fun OwesScreen(model: AppModel) {
     val context = LocalContext.current
     val debts = Insights.debts(model.view.items)
     val matches = Insights.repayments(model.view.items)
-    var expanded by remember { mutableStateOf<String?>(null) }
+    var expanded by rememberSaveable { mutableStateOf<String?>(null) }
     var paying by remember { mutableStateOf<Debt?>(null) }
     var choosing by remember { mutableStateOf(false) }
     var lent by remember { mutableStateOf<String?>(null) }

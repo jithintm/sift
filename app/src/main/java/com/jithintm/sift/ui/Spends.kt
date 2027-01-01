@@ -1,5 +1,6 @@
 package com.jithintm.sift.ui
 
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -10,6 +11,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.jithintm.sift.core.*
@@ -52,10 +54,11 @@ private fun amountFilter(text: String): ((Long) -> Boolean)? {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SpendsScreen(model: AppModel) {
-    var allTime by remember { mutableStateOf(false) }
-    var direction by remember { mutableIntStateOf(0) }
+    var allTime by rememberSaveable { mutableStateOf(false) }
+    var direction by rememberSaveable { mutableIntStateOf(0) }
+    var onlySkipped by rememberSaveable { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
-    var dates by remember { mutableStateOf<Pair<java.time.LocalDate, java.time.LocalDate>?>(null) }
+    var dates by rememberSaveable { mutableStateOf<Pair<java.time.LocalDate, java.time.LocalDate>?>(null) }
     var selected by remember { mutableStateOf(setOf<String>()) }
     BackHandler(selected.isNotEmpty()) { selected = emptySet() }
     val inSelection = selected.isNotEmpty()
@@ -68,7 +71,7 @@ fun SpendsScreen(model: AppModel) {
     val amount = amountFilter(term)
     val list = model.items.filter { i ->
         val inTime = dates?.let { !i.txn.date.isBefore(it.first) && !i.txn.date.isAfter(it.second) } ?: (allTime || i.month == model.month)
-        inTime && (direction == 0 || (direction == 1) == (i.txn.amount > 0)) && (term.isEmpty() ||
+        inTime && (!onlySkipped || i.skipped) && (direction == 0 || (direction == 1) == (i.txn.amount > 0)) && (term.isEmpty() ||
             amount?.invoke(kotlin.math.abs(i.txn.amount)) == true || i.category.equals(term, true) ||
             listOf(i.payee, i.txn.narration, i.note, i.trip?.name.orEmpty()).any { it.contains(term, true) } || i.tags.any { it.contains(term, true) })
     }
@@ -78,9 +81,12 @@ fun SpendsScreen(model: AppModel) {
             Field(model.search, { model.search = it }, hint = "Name, tag, amount, 500-900", pill = true, color = MaterialTheme.colorScheme.surfaceContainerLowest,
                 lead = { Icon(Icons.Default.Search, null) }, trail = { if (model.search.isNotEmpty()) IconButton({ model.search = "" }) { Icon(Icons.Default.Close, "Clear search") } })
             Chips {
-                Choice(monthName(model.month), !allTime && dates == null) { allTime = false; dates = null }
-                Choice("All time", allTime && dates == null) { allTime = true; dates = null }
-                Choice(dates?.let { "${shortDay(it.first)} – ${shortDay(it.second)}" } ?: "Dates", dates != null) { picking = true }
+                // One button for the period, always showing what is picked.
+                Soft({ picking = true }) {
+                    Text(dates?.let { "${shortDay(it.first)} – ${shortDay(it.second)}" } ?: if (allTime) "All time" else monthName(model.month), maxLines = 1)
+                    Icon(Icons.Default.KeyboardArrowDown, "Change period", Modifier.padding(start = 4.dp).size(18.dp))
+                }
+                if (onlySkipped || model.items.any { it.skipped }) Choice("Skipped", onlySkipped) { onlySkipped = !onlySkipped; if (onlySkipped) { allTime = true; dates = null } }
                 Choice("Incoming", direction == 1) { direction = if (direction == 1) 0 else 1 }
                 Choice("Outgoing", direction == 2) { direction = if (direction == 2) 0 else 2 }
             }
@@ -105,6 +111,19 @@ fun SpendsScreen(model: AppModel) {
         }
         if (selected.isNotEmpty()) BulkBar(model, selected) { selected = emptySet() }
     }
-    if (picking) DatesSheet(dates?.first, dates?.second, { a, b -> dates = a to b }) { picking = false }
+    if (picking) DatesSheet(dates?.first, dates?.second, { a, b -> dates = a to b }, close = { picking = false }, presets = {
+        val today = java.time.LocalDate.now()
+        fun range(from: java.time.LocalDate) { dates = from to today; picking = false }
+        fun month(m: java.time.YearMonth) { model.month = m; allTime = false; dates = null; picking = false }
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Soft("Last 7 days", { range(today.minusDays(6)) })
+            Soft("Last 30 days", { range(today.minusDays(29)) })
+            Soft("Last 3 months", { range(today.minusMonths(3)) })
+            Soft("This month", { month(java.time.YearMonth.from(today)) })
+            Soft("Last month", { month(java.time.YearMonth.from(today).minusMonths(1)) })
+            Soft("This year", { range(today.withDayOfYear(1)) })
+            Soft("All time", { allTime = true; dates = null; picking = false })
+        }
+    })
 }
 

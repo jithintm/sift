@@ -33,7 +33,7 @@ class View(
             val items = Resolve.markTransfers(
                 snaps.flatMap { (id, s) -> Resolve.items(id, s, snaps.values) }.distinctBy { it.id }.sortedByDescending { it.txn.date })
             val spans = snaps.flatMap { (id, s) -> s.spansFor(id) }
-            val accounts = items.filterNot { it.txn.account.startsWith("${GPay.WALLET}:") }.groupBy { it.accountKey }.map { (key, list) ->
+            val accounts = items.filterNot { GPay.own(it.txn.account) }.groupBy { it.accountKey }.map { (key, list) ->
                 val profile = list.first().profile
                 val info = snaps.getValue(profile).accounts[list.first().txn.account] ?: AccountInfo(list.first().txn.account, "", "")
                 val last = Ledger.ordered(list.map { it.txn }).last()

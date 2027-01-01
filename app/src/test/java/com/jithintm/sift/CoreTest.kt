@@ -318,11 +318,11 @@ class MoneyTest {
             "narration" to "UPI-LITE-ADD MONEY-222222222222", "ref" to "", "amount" to -200_000L, "balance" to 0L))
         val shop = topUp.copy(id = "shop", body = topUp.body + mapOf("narration" to "UPI-BIG SHOP-x@y-333333333333-UPI", "amount" to -161_600L))
         val plan = GPay.plan(statement, listOf(topUp, shop).associateBy { it.key }, "d", 2)
-        org.junit.Assert.assertEquals(listOf(1, 1, 0, 1), listOf(plan.added, plan.inBank, plan.missing, plan.card))
+        org.junit.Assert.assertEquals(listOf(2, 1, 0, 1), listOf(plan.added, plan.inBank, plan.missing, plan.card))
         val all = (listOf(topUp, shop) + plan.records).associateBy { it.key }
         org.junit.Assert.assertEquals(0, GPay.plan(statement, all, "d", 3).added)
         val items = Resolve.items("p", Snapshot(all.values))
-        org.junit.Assert.assertEquals(4_000L + 161_600L, items.sumOf { it.spend })
+        org.junit.Assert.assertEquals(4_000L + 200_000L + 161_600L, items.sumOf { it.spend })
     }
 
     @Test fun onlyANewerPublishedApkIsOffered() {
@@ -345,5 +345,25 @@ class MoneyTest {
         // What was saved is read back the same way after a restart, and a promoted build reaches stable.
         org.junit.Assert.assertTrue(Release.parse(Release.newest(list, "0.3.0", true)!!.second, "0.3.0", true)!!.beta)
         org.junit.Assert.assertEquals("0.3.3", Release.newest("[" + one("v0.3.3", false) + "]", "0.3.1", false)!!.first.version)
+    }
+
+    @Test fun skippedPaymentsLeaveReviewUntilSorted() {
+        val book = book("UPI-SOMEONE-s@ok-1" to -500_00)
+        val id = book.find("UPI-SOMEONE-s@ok-1").id
+        assertEquals(1, Insights.needsReview(book.items).size)
+        book.set(Kind.REVIEWED, id, "v" to true, "skipped" to true)
+        assertEquals(0, Insights.needsReview(book.items).size)
+        org.junit.Assert.assertTrue(book.find("UPI-SOMEONE-s@ok-1").skipped)
+        book.set(Kind.CATEGORY_OF, id, "v" to "Food")
+        org.junit.Assert.assertFalse(book.find("UPI-SOMEONE-s@ok-1").skipped)
+    }
+
+    @Test fun aCardBillCountsOnlyWhatIsNotAlreadyListed() {
+        fun txn(account: String, month: Int, day: Int, paise: Long, text: String) =
+            Txn("$account$month$day", account, java.time.LocalDate.of(2026, month, day), text, "", paise, 0)
+        val txns = listOf(txn("GPAYCARD:0000", 10, 11, -695_00, "UPI-CAFE-CARD-a"), txn("GPAYCARD:0000", 11, 10, -100_00, "UPI-X-CARD-b"),
+            txn("HDFC:1111", 11, 12, -1_000_00, "CC 000111XXXXXX2222 AUTOPAY SI-TAD"))
+        // The 10 November payment is too recent to be on the bill collected on the 12th.
+        org.junit.Assert.assertEquals(695_00L, GPay.covered(txns).values.single())
     }
 }

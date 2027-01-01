@@ -156,6 +156,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private fun each(ids: Collection<String>, kind: String, label: String, body: (Item) -> Map<String, Any>?) =
         change(ids.mapNotNull(::item).map { Change(it.profile, kind, it.id, body(it)) }, label)
 
+    /** Skipped payments stay uncategorised but are not asked about again. */
+    fun skip(ids: Collection<String>) = each(ids, Kind.REVIEWED, "Skipped") { mapOf("v" to true, "skipped" to true) }
+    fun unskip(ids: Collection<String>) = each(ids, Kind.REVIEWED, "Back in review") { null }
+
     /** With [always], later and earlier payments to the same place follow too. */
     fun setCategory(ids: Collection<String>, category: String, always: Boolean = false) {
         val picked = ids.mapNotNull(::item)

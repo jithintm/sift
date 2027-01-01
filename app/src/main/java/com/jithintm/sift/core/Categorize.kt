@@ -89,6 +89,10 @@ object Categories {
         Regex("^RFX |^\\w+BTT\\w* ?DPO|DPO\\d+ [SCI]GST", RegexOption.IGNORE_CASE) to ("Forex charges" to "Charges"),
     )
 
+    private val cardBill = Regex("^CC ?[\\dXx]{8,}.*AUTOPAY|CRED[ .-]?CLUB|CREDIT ?CARD|BILLDESK.*CARD", RegexOption.IGNORE_CASE)
+    /** A payment that settles a credit card. */
+    fun isCardBill(narration: String) = cardBill.containsMatchIn(narration)
+
     fun payee(narration: String, aliases: Map<String, String> = emptyMap()): String {
         known.firstOrNull { it.first.containsMatchIn(narration) }?.let { return aliases[it.second.first] ?: it.second.first }
         val raw = if (cashMachine.containsMatchIn(narration) && !narration.startsWith("UPI", true)) "ATM withdrawal" else rawPayee(narration)

@@ -1,5 +1,6 @@
 package com.jithintm.sift.ui
 
+import androidx.compose.ui.text.font.FontWeight
 import android.Manifest
 import android.app.KeyguardManager
 import android.content.Context
@@ -51,6 +52,8 @@ fun SettingsScreen(model: AppModel, applyWindowFlags: () -> Unit) {
     var word by remember { mutableStateOf("") }
     var wordCategory by remember { mutableStateOf("Food") }
     var newCategory by remember { mutableStateOf(false) }
+    var showRules by remember { mutableStateOf(false) }
+    var findRule by remember { mutableStateOf("") }
     var parent by remember { mutableStateOf("") }
 
     fun write(uri: android.net.Uri, bytes: () -> ByteArray, done: String) = scope.launch {
@@ -118,8 +121,8 @@ fun SettingsScreen(model: AppModel, applyWindowFlags: () -> Unit) {
                 }
             }
             if (model.view.rules.isNotEmpty()) Box16 {
-                Label("Remembered categories")
-                model.view.rules.forEach { (p, c) -> Pair2("$p → $c", "Forget", accent) { model.forgetRule(p) } }
+                // One row here; the list itself can run to hundreds, so it opens on its own.
+                Option("Remembered categories", { showRules = true }, sub = "${model.view.rules.size} payees · view, search or forget")
             }
             Box16 {
                 Label("Look")
@@ -127,6 +130,15 @@ fun SettingsScreen(model: AppModel, applyWindowFlags: () -> Unit) {
                 Chips { palettes.forEachIndexed { i, p -> Choice(p.name, model.palette == i) { model.changePalette(i) } } }
             }
             VersionCard(model)
+        }
+    }
+    if (showRules) Panel("Remembered categories", { showRules = false; findRule = "" }) {
+        Field(findRule, { findRule = it }, hint = "Search payee or category", pill = true)
+        model.view.rules.entries.filter { (p, c) -> p.contains(findRule.trim(), true) || c.contains(findRule.trim(), true) }.sortedBy { it.key.lowercase() }.forEach { (p, c) ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Text(p, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis); Note(c) }
+                Soft("Forget", { model.forgetRule(p) })
+            }
         }
     }
     if (newCategory) AskText("New category", "Name", save = { if (it !in Categories.builtIn) model.setCategoryDef(it, parent) }) { newCategory = false }

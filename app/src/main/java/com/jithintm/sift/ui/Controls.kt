@@ -124,7 +124,7 @@ fun Message(title: String, text: String, close: () -> Unit) = Panel(title, close
 /** A range of days, with the common ranges one tap away. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DatesSheet(from: LocalDate?, to: LocalDate?, done: (LocalDate, LocalDate) -> Unit, close: () -> Unit) {
+fun DatesSheet(from: LocalDate?, to: LocalDate?, done: (LocalDate, LocalDate) -> Unit, presets: (@Composable () -> Unit)? = null, close: () -> Unit) {
     fun millis(d: LocalDate?) = d?.let { it.toEpochDay() * 86_400_000 }
     val range = rememberDateRangePickerState(millis(from), millis(to), initialDisplayedMonthMillis = millis((from ?: LocalDate.now().minusMonths(1)).withDayOfMonth(1)))
     fun day(ms: Long) = LocalDate.ofEpochDay(ms / 86_400_000)
@@ -135,7 +135,7 @@ fun DatesSheet(from: LocalDate?, to: LocalDate?, done: (LocalDate, LocalDate) ->
     }, close) {
         val today = LocalDate.now()
         val month = today.withDayOfMonth(1)
-        Chips {
+        if (presets != null) presets() else Chips {
             Soft("This month", { done(month, today); close() })
             Soft("Last month", { done(month.minusMonths(1), month.minusDays(1)); close() })
             Soft("Last 3 months", { done(month.minusMonths(3), today); close() })

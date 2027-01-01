@@ -32,8 +32,8 @@ android {
         applicationId = "com.jithintm.sift"
         minSdk = 29
         targetSdk = 37
-        versionCode = 6
-        versionName = "0.3.1"
+        versionCode = 7
+        versionName = "0.3.2"
         listOf("PROJECT", "APP", "KEY", "WEB_CLIENT").forEach {
             buildConfigField("String", "FIREBASE_$it", "\"${firebase[it] ?: ""}\"")
         }
@@ -65,7 +65,19 @@ android {
     }
     buildFeatures { compose = true; buildConfig = true }
     // PdfBox brings Bouncy Castle; its post-quantum tables are megabytes no PDF uses.
-    packaging { resources.excludes += "org/bouncycastle/pqc/**" }
+    // Dex is compressed because Sift is downloaded from GitHub, where download size is what counts.
+    packaging {
+        resources.excludes += "org/bouncycastle/pqc/**"
+        dex.useLegacyPackaging = true
+    }
+    androidResources {
+        // The app is in English; libraries bring dozens of other languages.
+        localeFilters += "en"
+        // PDFBox's Chinese, Japanese and Korean character maps. No Indian bank statement uses them.
+        ignoreAssetsPattern = "!.svn:!.git:!.DS_Store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:" +
+            listOf("UniCNS*", "UniGB*", "UniJIS*", "UniKS*", "Adobe-CNS1*", "Adobe-GB1*", "Adobe-Japan*", "Adobe-Korea*",
+                "GB*", "ETen*", "KSC*", "HKscs*", "B5pc*", "CNS-*", "90*", "83pv*", "Add-*", "Ext-*", "EUC-*").joinToString(":") { "!$it" }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

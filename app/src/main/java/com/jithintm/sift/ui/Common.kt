@@ -153,7 +153,7 @@ fun TxnCard(model: AppModel, item: Item, selected: Boolean = false, dated: Boole
             CategoryBadge(item.category)
             Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
                 Text(item.payee, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Note("${if (dated) "${shortDay(t.date)} · " else ""}${item.category}${if (item.category == Categories.LENT) item.shares.joinToString { " to ${it.person}" } else if (item.shares.isNotEmpty()) " · split" else ""} · ${t.account.substringBefore(':').let { if (it == GPay.WALLET) "UPI Lite" else it }}")
+                Note("${if (dated) "${shortDay(t.date)} · " else ""}${if (item.skipped) "Skipped" else item.category}${if (item.category == Categories.LENT) item.shares.joinToString { " to ${it.person}" } else if (item.shares.isNotEmpty()) " · split" else ""} · ${t.account.substringBefore(':').let { when (it) { GPay.WALLET -> "UPI Lite"; GPay.CARD -> "Card"; else -> it } }}")
             }
             Text((if (t.amount > 0) "+" else "−") + rupees(kotlin.math.abs(t.amount), t.amount % 100 != 0L), color = if (t.amount > 0) inColor else MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.titleMedium, maxLines = 1)

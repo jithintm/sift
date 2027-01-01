@@ -55,7 +55,6 @@ fun Tiles(names: List<String>, chosen: String = "", pick: (String) -> Unit) = Co
  *  One payee at a time: a single tap sorts all their payments and moves on. */
 @Composable
 fun ReviewScreen(model: AppModel) {
-    var skipped by remember { mutableStateOf(setOf<String>()) }
     var remember by remember { mutableStateOf(true) }
     var lending by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
@@ -65,9 +64,8 @@ fun ReviewScreen(model: AppModel) {
     var all by remember { mutableStateOf(false) }
     val groups = Insights.needsReview(model.view.items)
         .groupBy { Triple(it.profile, it.payee, if (it.id in apart) it.id else "") }.values.toList()
-    // Repeating payees first, then the biggest sums; skipped ones wait.
-    val queue = groups.filter { it.first().id !in skipped }
-        .sortedWith(compareByDescending<List<Item>> { it.size > 1 }.thenByDescending { g -> g.sumOf { -it.txn.amount } })
+    // Repeating payees first, then the biggest sums.
+    val queue = groups.sortedWith(compareByDescending<List<Item>> { it.size > 1 }.thenByDescending { g -> g.sumOf { -it.txn.amount } })
     val group = queue.firstOrNull()
     val ticked = group.orEmpty().filter { it.id !in unticked }
     fun moveOn() {
@@ -80,12 +78,19 @@ fun ReviewScreen(model: AppModel) {
         .filter { it !in setOf(Categories.LENT, Categories.SELF, Categories.REPAID, Categories.OTHER, Categories.TRANSFERS, "Salary", "Interest") }
         .sortedByDescending { used[it] ?: 0 } + listOf(Categories.TRANSFERS, Categories.SELF, Categories.OTHER)
 
+    val scroll = rememberScrollState()
+    LaunchedEffect(group?.firstOrNull()?.id) { scroll.scrollTo(0) }
+
     Column(Modifier.fillMaxSize()) {
         Header("To review", model, if (group == null) null else "${groups.size} left")
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(listPadding), listGap) {
+        Column(Modifier.weight(1f).verticalScroll(scroll).padding(listPadding), listGap) {
             if (group == null) {
-                Text(if (groups.isEmpty()) "All sorted." else "Only the ones you skipped are left.", style = MaterialTheme.typography.titleLarge)
-                if (groups.isNotEmpty()) Button({ skipped = emptySet() }) { Text("Go through them again") }
+                Text("All sorted.", style = MaterialTheme.typography.titleLarge)
+                val skipped = model.view.items.filter { it.skipped }.map { it.id }
+                if (skipped.isNotEmpty()) {
+                    Note("You skipped ${skipped.size}. They are marked Skipped under Spends.")
+                    Soft("Review skipped again", { model.unskip(skipped) })
+                }
                 return@Column
             }
             val first = group.first()
@@ -122,10 +127,12 @@ fun ReviewScreen(model: AppModel) {
                     moveOn()
                 }
             }
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                Soft("Details", { model.open(Screen.Detail(first.id, group.map { it.id })) })
-                Soft("Skip ›", { skipped = skipped + first.id; unticked = emptySet(); all = false })
-            }
+        }
+        // Outside the scrolling part, so that a long card never pushes these off the screen.
+        if (group != null) Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(10.dp)) {
+            val first = group.first()
+            Soft({ model.open(Screen.Detail(first.id, group.map { it.id })) }, Modifier.weight(1f).height(52.dp)) { Text("Details") }
+            Button({ model.skip(group.map { it.id }); unticked = emptySet(); all = false }, Modifier.weight(1f).height(52.dp)) { Text("Skip ›") }
         }
     }
     if (renaming && group != null) AskText("Name for ${group.first().payee}", "Name", group.first().payee, allowEmpty = true,

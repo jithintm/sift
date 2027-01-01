@@ -99,15 +99,15 @@ fun WalletPreview(model: AppModel, state: ImportState.Wallet) {
         Header("Google Pay")
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(listPadding), listGap) {
             OnHero {
-                Text("UPI Lite", color = Ink, style = MaterialTheme.typography.labelLarge)
+                Text("UPI Lite and card", color = Ink, style = MaterialTheme.typography.labelLarge)
                 Text("${plan.added} new", color = Ink, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.ExtraBold)
                 Text("${rupees(plan.moneyOut)} spent · ${day(s.from)} – ${day(s.to)}" + if (plan.duplicates > 0) "\n${plan.duplicates} already saved, skipped" else "", color = Ink)
             }
             Box16 {
                 if (plan.inBank > 0) Pair2("Already in your bank statement", "${plan.inBank}")
                 if (plan.missing > 0) Pair2("Bank statement not added yet", "${plan.missing}")
-                if (plan.card > 0) Pair2("Card payments, not added yet", "${plan.card}")
-                Note("Only UPI Lite payments are added, as no bank lists them. Your UPI Lite top-ups for these dates then count as money moved, not spent.")
+                if (plan.card > 0) Pair2("Paid by card, included", "${plan.card}")
+                Note("UPI Lite and card payments are added, as no bank lists them. UPI Lite top-ups and card bills are then not counted a second time.")
                 if (plan.missing > 0) Note("Add that bank's statement too and those payments will show.")
                 if (model.profiles.size > 1) Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Add to", Modifier.weight(1f), color = soft)

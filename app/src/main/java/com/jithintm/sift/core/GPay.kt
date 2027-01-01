@@ -15,21 +15,45 @@ data class GPayStatement(val from: LocalDate, val to: LocalDate, val rows: List<
 
 data class GPayImport(
     val records: List<Record>,
-    /** UPI Lite payments that are new: no bank statement lists these. */
+    /** New UPI Lite and card payments: no bank statement lists these. */
     val added: Int, val moneyOut: Long, val duplicates: Int,
     /** Paid from a bank account and already there from its statement. */
     val inBank: Int,
     /** Paid from a bank account whose statement has not been added. */
     val missing: Int,
+    /** How many of [added] were paid by card. */
     val card: Int,
 )
 
 /**
  * Google Pay's transaction statement. Bank payments in it repeat the bank's own statement, so only
- * UPI Lite payments, which no bank lists, are taken from it.
+ * UPI Lite and card payments, which no bank lists one by one, are taken from it.
  */
 object GPay {
     const val WALLET = "UPILITE"
+    const val CARD = "GPAYCARD"
+    /** Whether a payment came from Google Pay and not from a bank account's statement. */
+    fun own(account: String) = account.startsWith("$WALLET:") || account.startsWith("$CARD:")
+    /** HDFC and others collect a card bill about this long after closing it. */
+    private const val BILL_LAG = 18L
+
+    /**
+     * How much of each card bill paid from a bank is for card payments already listed one by one, so
+     * that they are not counted twice. Bills cover the oldest payments first.
+     */
+    fun covered(txns: List<Txn>): Map<String, Long> {
+        val paid = txns.filter { it.account.startsWith("$CARD:") && it.amount < 0 }.sortedBy { it.date }
+        if (paid.isEmpty()) return emptyMap()
+        val left = paid.map { -it.amount }.toLongArray()
+        return txns.filter { it.amount < 0 && !own(it.account) && Categories.isCardBill(it.narration) }.sortedBy { it.date }.associate { bill ->
+            var room = -bill.amount
+            for (i in paid.indices) {
+                if (paid[i].date > bill.date.minusDays(BILL_LAG)) break
+                val take = minOf(room, left[i]); left[i] -= take; room -= take
+            }
+            bill.id to -bill.amount - room
+        }
+    }
     private val months = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
     private val date = """(\d{1,2})\s*([A-Za-z]{3})[a-z]*\s*,?\s*(\d{4})"""
     private val head = Regex("""^$date\s+(.+?)\s*(?:₹|Rs\.?|INR)\s*([\d,]+(?:\.\d{1,2})?)$""")
@@ -85,28 +109,33 @@ object GPay {
     fun plan(statement: GPayStatement, existing: Map<String, Record>, author: String, now: Long): GPayImport {
         val records = mutableListOf<Record>()
         // The reference may sit anywhere in the narration, even across a wrap, so look for it as text.
-        val banked = existing.values.filter { it.kind == Kind.TXN && !it.deleted && !it.str("account").startsWith("$WALLET:") }
+        val banked = existing.values.filter { it.kind == Kind.TXN && !it.deleted && !own(it.str("account")) }
             .joinToString("|") { (it.str("narration") + "|" + it.str("ref")).replace(" ", "") }
         var added = 0; var out = 0L; var duplicates = 0; var inBank = 0; var missing = 0; var card = 0
         val inDay = mutableMapOf<LocalDate, Int>()
         val wallets = mutableSetOf<String>()
+        val cards = mutableSetOf<String>()
         for (r in statement.rows) {
-            if (!r.lite) {
-                // Card payments wait for card statements: counting them beside the card bill would double them.
-                if (r.card) card++ else if (r.ref.isNotEmpty() && r.ref in banked) inBank++ else missing++
+            if (!r.lite && !r.card) {
+                if (r.ref.isNotEmpty() && r.ref in banked) inBank++ else missing++
                 continue
             }
-            val account = "$WALLET:${r.digits.ifEmpty { "0000" }}"
-            wallets.add(account)
-            val id = Importer.hash("lite|${r.ref.ifEmpty { "${r.date}|${r.amount}|${r.name}" }}")
+            val kind = if (r.card) "CARD" else "LITE"
+            val account = "${if (r.card) CARD else WALLET}:${r.digits.ifEmpty { "0000" }}"
+            (if (r.card) cards else wallets).add(account)
+            val id = Importer.hash("${kind.lowercase()}|${r.ref.ifEmpty { "${r.date}|${r.amount}|${r.name}" }}")
             val old = existing["${Kind.TXN}/$id"]
             if (old != null && !old.deleted) { duplicates++; continue }
             added++
+            if (r.card) card++
             if (r.amount < 0) out -= r.amount
             records.add(Record(Kind.TXN, id, now, author, mapOf("account" to account, "date" to r.date.toEpochDay(),
-                "narration" to "UPI-${r.name.replace('-', ' ')}-LITE-${r.ref}", "ref" to r.ref, "amount" to r.amount, "balance" to 0L,
+                "narration" to "UPI-${r.name.replace('-', ' ')}-$kind-${r.ref}", "ref" to r.ref, "amount" to r.amount, "balance" to 0L,
                 "seq" to inDay.merge(r.date, 1, Int::plus)!!)))
         }
+        // No covered dates for the card: Google Pay sees only part of what was spent on it.
+        for (account in cards) if (existing["${Kind.ACCOUNT}/$account"]?.deleted != false)
+            records.add(Record(Kind.ACCOUNT, account, now, author, mapOf("name" to "Credit card")))
         for (account in wallets) {
             if (existing["${Kind.ACCOUNT}/$account"]?.deleted != false) records.add(Record(Kind.ACCOUNT, account, now, author, mapOf("name" to "UPI Lite")))
             records.add(Record(Kind.STATEMENT, "$account|${statement.from}|${statement.to}", now, author,

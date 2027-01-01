@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Brush
@@ -154,6 +155,8 @@ fun Root(model: AppModel, applyWindowFlags: () -> Unit) {
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { model.read(it) } }
     val screen = model.stack.last()
     val snackbar = remember { SnackbarHostState() }
+    // Keeps each screen's picked date, filters and scroll position while another is on top.
+    val kept = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     LaunchedEffect(model.undo) {
         val change = model.undo ?: return@LaunchedEffect
         val result = snackbar.showSnackbar(change.first, "Undo", duration = SnackbarDuration.Short)
@@ -162,23 +165,25 @@ fun Root(model: AppModel, applyWindowFlags: () -> Unit) {
     BackHandler(model.stack.size > 1) { model.back() }
     // The pill floats over the screens: no bar, so no edge behind it.
     Box(Modifier.fillMaxSize()) {
-            when (screen) {
-                Screen.Home -> HomeScreen(model) { pick.launch(arrayOf("application/pdf")) }
-                Screen.Spends -> SpendsScreen(model)
-                Screen.Calendar -> CalendarScreen(model)
-                Screen.Insights -> InsightsScreen(model)
-                Screen.Owes -> OwesScreen(model)
-                is Screen.Detail -> key(screen.id) { DetailScreen(model, screen) }
-                Screen.Review -> ReviewScreen(model)
-                Screen.Bills -> BillsScreen(model)
-                Screen.Budgets -> BudgetsScreen(model)
-                Screen.Recap -> RecapScreen(model)
-                Screen.Trips -> TripsScreen(model)
-                is Screen.Trip -> TripScreen(model, screen.id)
-                Screen.Profiles -> ProfilesScreen(model)
-                Screen.Settings -> SettingsScreen(model, applyWindowFlags)
+            kept.SaveableStateProvider(if (screen is Screen.Detail) "detail/${screen.id}" else screen.toString()) {
+                when (screen) {
+                    Screen.Home -> HomeScreen(model) { pick.launch(arrayOf("application/pdf")) }
+                    Screen.Spends -> SpendsScreen(model)
+                    Screen.Calendar -> CalendarScreen(model)
+                    Screen.Insights -> InsightsScreen(model)
+                    Screen.Owes -> OwesScreen(model)
+                    is Screen.Detail -> key(screen.id) { DetailScreen(model, screen) }
+                    Screen.Review -> ReviewScreen(model)
+                    Screen.Bills -> BillsScreen(model)
+                    Screen.Budgets -> BudgetsScreen(model)
+                    Screen.Recap -> RecapScreen(model)
+                    Screen.Trips -> TripsScreen(model)
+                    is Screen.Trip -> TripScreen(model, screen.id)
+                    Screen.Profiles -> ProfilesScreen(model)
+                    Screen.Settings -> SettingsScreen(model, applyWindowFlags)
+                }
             }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp))
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp)) { UndoBar(it) }
         if (tabs.any { it.first == screen } && !model.selecting) Tabs(model, Modifier.align(Alignment.BottomCenter))
     }
     ImportDialogs(model)

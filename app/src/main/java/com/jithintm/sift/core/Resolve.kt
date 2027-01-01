@@ -15,6 +15,7 @@ object Resolve {
         val links = all.fold(emptyMap<String, String>()) { m, x -> m + x.refunds }.filter { (credit, debit) -> credit in amounts && debit in amounts }
         val refunded = links.entries.groupBy({ it.value }, { amounts.getValue(it.key) }).mapValues { it.value.sum() }
         val wallet = all.flatMap { it.spans }.filter { it.account.startsWith("${GPay.WALLET}:") }
+        val covered = GPay.covered(s.txns)
         return Ledger.ordered(s.txns).asReversed().map { t ->
             val payee = Categories.payee(t.narration, s.aliases)
             val auto = Categories.of(t, payee, s.rules, s.words)
@@ -22,8 +23,8 @@ object Resolve {
             val moved = t.narration.startsWith("UPI-LITE-", true) && wallet.any { !t.date.isBefore(it.from) && !t.date.isAfter(it.to) }
             Item(profile, t, payee, chosen ?: if (moved) Categories.SELF else auto.category, (auto.tags + s.tags[t.id].orEmpty()).distinct(),
                 note = s.notes[t.id].orEmpty(), outside = t.id in s.outside, trip = trips[s.tripOf[t.id]],
-                shares = shares[t.id].orEmpty(), refunded = refunded[t.id] ?: 0, refundOf = links[t.id],
-                reviewed = t.id in s.reviewed, chosen = chosen != null || payee in s.rules)
+                shares = shares[t.id].orEmpty(), refunded = refunded[t.id] ?: 0, covered = covered[t.id] ?: 0, refundOf = links[t.id],
+                reviewed = t.id in s.reviewed, skipped = t.id in s.skipped && chosen == null && payee !in s.rules, chosen = chosen != null || payee in s.rules)
         }
     }
 

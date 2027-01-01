@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -24,7 +25,7 @@ private class Period(val label: String, val spent: Long, val income: Long, val i
 fun InsightsScreen(model: AppModel) {
     val view = model.view
     val items = model.items
-    var yearly by remember { mutableStateOf(false) }
+    var yearly by rememberSaveable { mutableStateOf(false) }
     val month = model.month
     val periods = if (!yearly) (5 downTo 0).map { back ->
         val m = month.minusMonths(back.toLong())
