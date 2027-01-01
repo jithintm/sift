@@ -104,7 +104,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Tighter payment rows, so that more fit on a screen. */
     var compact by mutableStateOf(prefs.compact)
         private set
-    fun changeCompact(v: Boolean) { prefs.compact = v; compact = v }
+    fun changeCompact(v: Boolean) { prefs.compact = v; compact = v; changeGrid(false) }
+    var grid by mutableStateOf(prefs.grid)
+        private set
+    fun changeGrid(v: Boolean) { prefs.grid = v; grid = v }
     var homeOrder by mutableStateOf(prefs.homeOrder)
         private set
     var homeHidden by mutableStateOf(prefs.homeHidden)

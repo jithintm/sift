@@ -1,6 +1,8 @@
 package com.jithintm.sift.ui
 
 import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.ui.input.pointer.pointerInput
@@ -186,6 +188,30 @@ fun TxnRow(model: AppModel, item: Item, selected: Boolean = false, dated: Boolea
     }
 }
 
+/** Two payments side by side, for the grid view. A tile carries its own date, so there are no date lines. */
+@Composable
+fun TxnTiles(pair: List<Item>, selected: Set<String> = emptySet(), onLong: ((Item) -> Unit)? = null, onClick: (Item) -> Unit) {
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), Arrangement.spacedBy(8.dp)) {
+        pair.forEach { item ->
+            val t = item.txn
+            Card(Modifier.weight(1f).fillMaxHeight(), MaterialTheme.shapes.large,
+                CardDefaults.cardColors(containerColor = if (item.id in selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest)) {
+                Column(Modifier.fillMaxSize().combinedClickableOnce({ onClick(item) }, onLong?.let { { it(item) } }).padding(14.dp), Arrangement.spacedBy(2.dp)) {
+                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                        CategoryBadge(item.category, 36.dp)
+                        Note(shortDay(t.date))
+                    }
+                    Text(item.payee, Modifier.padding(top = 6.dp), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text((if (t.amount > 0) "+" else "−") + rupees(kotlin.math.abs(t.amount), t.amount % 100 != 0L), color = if (t.amount > 0) inColor else MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                    Note(if (item.skipped) "Skipped" else item.category)
+                }
+            }
+        }
+        if (pair.size == 1) Spacer(Modifier.weight(1f))
+    }
+}
+
 /**
  * Payments that belong together, on one card with a hairline between them. Groups stacked with no
  * gap read as one sheet when only the [first] and [last] are rounded.
@@ -207,10 +233,12 @@ fun TxnGroup(items: List<Item>, first: Boolean = true, last: Boolean = true, hea
     }
 }
 
-/** A payment on a card of its own, where payments are listed among other things. */
-@Composable
-fun TxnCard(model: AppModel, item: Item, selected: Boolean = false, dated: Boolean = true, onLong: (() -> Unit)? = null, onClick: () -> Unit) =
-    TxnGroup(listOf(item)) { TxnRow(model, it, selected, dated, onLong, onClick) }
+/** A run of payments in a list, in whichever view is chosen: tiles, or rows on one sheet. */
+fun LazyListScope.payments(model: AppModel, list: List<Item>, dated: Boolean = true) {
+    val open = { item: Item -> model.open(Screen.Detail(item.id, list.map { it.id })) }
+    if (model.grid) items(list.chunked(2)) { pair -> TxnTiles(pair) { open(it) } }
+    else if (list.isNotEmpty()) item { TxnGroup(list) { item -> TxnRow(model, item, dated = dated) { open(item) } } }
+}
 
 @Composable
 fun AskText(title: String, label: String, start: String = "", number: Boolean = false, secret: Boolean = false, allowEmpty: Boolean = false,

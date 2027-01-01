@@ -97,8 +97,11 @@ fun SpendsScreen(model: AppModel) {
             }
         }
         val days = remember(list) { list.groupBy { it.txn.date }.toList() }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().swipeMonths(model, !allTime && dates == null), contentPadding = listPadding, verticalArrangement = Arrangement.Top) {
-            // One sheet, with a small date line where the day changes.
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().swipeMonths(model, !allTime && dates == null), contentPadding = listPadding, verticalArrangement = if (model.grid) Arrangement.spacedBy(8.dp) else Arrangement.Top) {
+            fun toggle(id: String) { selected = if (id in selected) selected - id else selected + id }
+            fun open(item: Item) { if (selected.isEmpty()) model.open(Screen.Detail(item.id, list.map { it.id })) else toggle(item.id) }
+            if (model.grid) items(list.chunked(2), key = { it.first().id }) { pair -> TxnTiles(pair, selected, { toggle(it.id) }) { open(it) } }
+            else            // One sheet, with a small date line where the day changes.
             itemsIndexed(days, key = { _, d -> d.first.toEpochDay() }) { at, (date, payments) ->
                 TxnGroup(payments, first = at == 0, last = at == days.lastIndex, head = {
                     Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = if (model.compact) 6.dp else 10.dp)) {
@@ -108,10 +111,7 @@ fun SpendsScreen(model: AppModel) {
                         if (payments.size > 1 && spent > 0) Text(rupees(spent), color = soft, style = MaterialTheme.typography.labelMedium)
                     }
                 }) { item ->
-                    fun toggle() { selected = if (item.id in selected) selected - item.id else selected + item.id }
-                    TxnRow(model, item, item.id in selected, dated = false, onLong = ::toggle) {
-                        if (selected.isEmpty()) model.open(Screen.Detail(item.id, list.map { it.id })) else toggle()
-                    }
+                    TxnRow(model, item, item.id in selected, dated = false, onLong = { toggle(item.id) }) { open(item) }
                 }
             }
         }

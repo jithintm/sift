@@ -175,13 +175,13 @@ fun RecapScreen(model: AppModel) {
                 val perDay = Habits.perDay(model.items, month) { day -> accounts.any { view.coverage.covered(it, day) } }
                 Box16 {
                     Label("Your habits")
-                    perDay?.let { Pair2("Spent a day, on average", rupees(it)) }
+                    perDay?.let { Pair2("A day this month, everything in", rupees(it)) }
                     habits.busiest?.let {
-                        Note("You spend most on ${it.name.lowercase().replaceFirstChar(Char::uppercase)}s.")
+                        Note("You pay most often on ${it.name.lowercase().replaceFirstChar(Char::uppercase)}s.")
                         Columns(habits.weekdays, listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"), it.value - 1)
                     }
                     habits.time?.let { (part, share) -> Note("$share% of timed payments are $part.") }
-                    Note("Last three months, without rent and loan instalments.")
+                    Note("Days and times: last three months, without rent and loan instalments.")
                 }
             }
             val biggest = items.filter { it.spend > 0 }.sortedByDescending { it.spend }.take(3)

@@ -81,6 +81,9 @@ fun FilesPanel(model: AppModel, browse: () -> Unit, close: () -> Unit) {
         files = withContext(Dispatchers.IO) { model.folders.flatMap { context.pdfs(Uri.parse(it)) }.sortedByDescending { it.changed } }
     }
     Panel("Add a statement", close) {
+        // Above the list, so a full folder doesn't bury them.
+        Option("Browse all files", { close(); browse() }, icon = Icons.Default.FolderOpen)
+        Option("Add another folder", add, icon = Icons.Default.CreateNewFolder)
         files?.let { found ->
             if (found.isEmpty()) Note("No PDFs in your folders yet.")
             val seen = model.prefs.seen
@@ -89,8 +92,6 @@ fun FilesPanel(model: AppModel, browse: () -> Unit, close: () -> Unit) {
                 Option(f.name, { close(); model.read(f.uri) }, sub = describe(f) + if (added) " · added" else "", icon = Icons.Default.PictureAsPdf)
             }
         }
-        Option("Browse all files", { close(); browse() }, icon = Icons.Default.FolderOpen)
-        Option("Add another folder", add, icon = Icons.Default.CreateNewFolder)
     }
 }
 

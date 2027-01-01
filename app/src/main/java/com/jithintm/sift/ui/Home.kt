@@ -117,7 +117,8 @@ fun HomeScreen(model: AppModel, add: () -> Unit) {
                     }
                     item {
                         val latest = view.items.take(8)
-                        TxnGroup(latest) { item -> TxnRow(model, item) { model.open(Screen.Detail(item.id, latest.map { it.id })) } }
+                        if (model.grid) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { latest.chunked(2).forEach { pair -> TxnTiles(pair) { item -> model.open(Screen.Detail(item.id, latest.map { it.id })) } } }
+                        else TxnGroup(latest) { item -> TxnRow(model, item) { model.open(Screen.Detail(item.id, latest.map { it.id })) } }
                     }
                     }
                 }

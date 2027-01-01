@@ -38,6 +38,7 @@ class Prefs(context: Context) {
     var homeOrder: List<String> get() = p.getString("homeOrder", "")!!.split(',').filter { it.isNotEmpty() }; set(v) = p.edit().putString("homeOrder", v.joinToString(",")).apply()
     var homeHidden: Set<String> get() = p.getStringSet("homeHidden", emptySet())!!.toSet(); set(v) = p.edit().putStringSet("homeHidden", v).apply()
     var categoryOrder: List<String> get() = p.getString("categoryOrder", "")!!.split('\n').filter { it.isNotEmpty() }; set(v) = p.edit().putString("categoryOrder", v.joinToString("\n")).apply()
+    var grid: Boolean get() = p.getBoolean("grid", false); set(v) = p.edit().putBoolean("grid", v).apply()
     var compact: Boolean get() = p.getBoolean("compact", false); set(v) = p.edit().putBoolean("compact", v).apply()
     /** Folders picked for statements, and the files already added from anywhere. */
     var folders: Set<String> get() = p.getStringSet("folders", emptySet())!!.toSet(); set(v) = p.edit().putStringSet("folders", v).apply()

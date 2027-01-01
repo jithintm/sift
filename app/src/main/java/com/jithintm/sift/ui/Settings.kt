@@ -135,7 +135,7 @@ fun SettingsScreen(model: AppModel, applyWindowFlags: () -> Unit) {
                 Label("Look")
                 Chips { listOf("system" to "Phone setting", "light" to "Light", "dark" to "Dark").forEach { (k, v) -> Choice(v, model.dark == k) { model.changeDark(k) } } }
                 ThemePicker(model.palette, model::changePalette)
-                Chips { Choice("Comfortable", !model.compact) { model.changeCompact(false) }; Choice("Compact", model.compact) { model.changeCompact(true) } }
+                Chips { Choice("Comfortable", !model.grid && !model.compact) { model.changeCompact(false) }; Choice("Compact", !model.grid && model.compact) { model.changeCompact(true) }; Choice("Grid", model.grid) { model.changeGrid(true) } }
                 Label("App icon")
                 IconPicker()
                 Note("Some launchers drop the home screen shortcut when the icon changes.")

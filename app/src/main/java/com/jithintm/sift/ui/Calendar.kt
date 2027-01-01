@@ -93,7 +93,8 @@ fun CalendarScreen(model: AppModel) {
                 }
             }
             items(billDays[chosen].orEmpty().filter { it.due != Due.PAID }) { b -> BillCard(model, b) }
-            items(list, key = { it.id }) { item -> TxnCard(model, item) { model.open(Screen.Detail(item.id, list.map { it.id })) } }
+            // The day is named above, so the rows leave it out.
+            payments(model, list, dated = false)
         }
     }
 }

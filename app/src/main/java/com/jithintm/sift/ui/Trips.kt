@@ -102,7 +102,7 @@ fun TripScreen(model: AppModel, id: String) {
                     if (items.any { it.shares.isEmpty() && it.spend > 0 }) FilledTonalButton({ splitting = true }) { Text("Split the trip") }
                 }
             }
-            items(items, key = { it.id }) { i -> TxnCard(model, i) { model.open(Screen.Detail(i.id, items.map { it.id })) } }
+            payments(model, items)
             item { Note("Cash spent shows only as the ATM withdrawal.") }
         }
     }

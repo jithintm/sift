@@ -79,7 +79,7 @@ fun OwesScreen(model: AppModel) {
         }.take(30)
         Sheet("Which payment was the loan?", "Cancel", true, { choosing = false }, { choosing = false }) {
             Field(find, { find = it }, hint = "Name or amount", pill = true)
-            payments.forEach { i -> TxnCard(model, i) { lent = i.id; choosing = false } }
+            if (payments.isNotEmpty()) TxnGroup(payments) { i -> TxnRow(model, i) { lent = i.id; choosing = false } }
         }
     }
     merging?.let { from ->
