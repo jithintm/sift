@@ -4,7 +4,7 @@ import java.time.LocalDate
 import kotlin.math.abs
 
 /** One payment in a Google Pay statement. [amount] is negative for money paid. */
-data class GPayRow(val date: LocalDate, val name: String, val amount: Long, val ref: String, val method: String) {
+data class GPayRow(val date: LocalDate, val name: String, val amount: Long, val ref: String, val method: String, val time: Int = -1) {
     val lite: Boolean get() = method.replace(" ", "").contains("UPILite", true)
     val card: Boolean get() = method.replace(" ", "").contains("CreditCard", true)
     /** Last four digits of the account behind the payment. */
@@ -23,6 +23,8 @@ data class GPayImport(
     val missing: Int,
     /** How many of [added] were paid by card. */
     val card: Int,
+    /** Payments already saved that now get their time of day. */
+    val timed: Int = 0,
 )
 
 /**
@@ -60,6 +62,7 @@ object GPay {
     private val months = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
     private val date = """(\d{1,2})\s*([A-Za-z]{3})[a-z]*\s*,?\s*(\d{4})"""
     private val head = Regex("""^$date\s+(.+?)\s*(?:₹|Rs\.?|INR)\s*([\d,]+(?:\.\d{1,2})?)$""")
+    private val clock = Regex("""^\s*(\d{1,2}):(\d{2})\s*([AP])\.?M""", RegexOption.IGNORE_CASE)
     private val period = Regex("""$date\s*[-–]\s*$date""")
     private val reference = Regex("""(?:reference\s*number|Transaction\s*ID)\s*:\s*([A-Za-z0-9-]+)""", RegexOption.IGNORE_CASE)
     private val method = Regex("""(?:Paid\s*by|Received\s*in)\s*(.*(?:Bank|Card|Lite).*)$""", RegexOption.IGNORE_CASE)
@@ -99,6 +102,11 @@ object GPay {
                 continue
             }
             if (!open) continue
+            clock.find(line)?.let {
+                val (hour, minute, half) = it.destructured
+                val at = (hour.toInt() % 12 + if (half.equals("p", true)) 12 else 0) * 60 + minute.toInt()
+                if (rows.last().time < 0) rows[rows.lastIndex] = rows.last().copy(time = at)
+            }
             reference.find(line)?.let { if (rows.last().ref.isEmpty()) rows[rows.lastIndex] = rows.last().copy(ref = it.groupValues[1]) }
             method.find(line)?.let { if (rows.last().method.isEmpty()) rows[rows.lastIndex] = rows.last().copy(method = it.groupValues[1].trim()) }
         }
@@ -112,15 +120,26 @@ object GPay {
     fun plan(statement: GPayStatement, existing: Map<String, Record>, author: String, now: Long): GPayImport {
         val records = mutableListOf<Record>()
         // The reference may sit anywhere in the narration, even across a wrap, so look for it as text.
-        val banked = existing.values.filter { it.kind == Kind.TXN && !it.deleted && !own(it.str("account")) }
+        val bankTxns = existing.values.filter { it.kind == Kind.TXN && !it.deleted && !own(it.str("account")) }
+        val banked = bankTxns
             .joinToString("|") { (it.str("narration") + "|" + it.str("ref")).replace(" ", "") }
+        var timed = 0
+        /** The same record with the time of day, when it had none. */
+        fun withTime(record: Record, time: Int) {
+            if (time < 0 || "time" in record.body) return
+            timed++
+            records.add(record.copy(updated = maxOf(now, record.updated + 1), author = author, body = record.body + ("time" to time.toLong())))
+        }
         var added = 0; var out = 0L; var duplicates = 0; var inBank = 0; var missing = 0; var card = 0
         val inDay = mutableMapOf<LocalDate, Int>()
         val wallets = mutableSetOf<String>()
         val cards = mutableSetOf<String>()
         for (r in statement.rows) {
             if (!r.lite && !r.card) {
-                if (r.ref.isNotEmpty() && r.ref in banked) inBank++ else missing++
+                if (r.ref.isNotEmpty() && r.ref in banked) {
+                    inBank++
+                    bankTxns.firstOrNull { r.ref in (it.str("narration") + "|" + it.str("ref")).replace(" ", "") }?.let { withTime(it, r.time) }
+                } else missing++
                 continue
             }
             val kind = if (r.card) "CARD" else "LITE"
@@ -128,13 +147,13 @@ object GPay {
             (if (r.card) cards else wallets).add(account)
             val id = Importer.hash("${kind.lowercase()}|${r.ref.ifEmpty { "${r.date}|${r.amount}|${r.name}" }}")
             val old = existing["${Kind.TXN}/$id"]
-            if (old != null && !old.deleted) { duplicates++; continue }
+            if (old != null && !old.deleted) { duplicates++; withTime(old, r.time); continue }
             added++
             if (r.card) card++
             if (r.amount < 0) out -= r.amount
             records.add(Record(Kind.TXN, id, now, author, mapOf("account" to account, "date" to r.date.toEpochDay(),
                 "narration" to "UPI-${r.name.replace('-', ' ')}-$kind-${r.ref}", "ref" to r.ref, "amount" to r.amount, "balance" to 0L,
-                "seq" to inDay.merge(r.date, 1, Int::plus)!!)))
+                "seq" to inDay.merge(r.date, 1, Int::plus)!!) + if (r.time >= 0) mapOf("time" to r.time.toLong()) else emptyMap()))
         }
         // No covered dates for the card: Google Pay sees only part of what was spent on it.
         for (account in cards) if (existing["${Kind.ACCOUNT}/$account"]?.deleted != false)
@@ -144,6 +163,6 @@ object GPay {
             records.add(Record(Kind.STATEMENT, "$account|${statement.from}|${statement.to}", now, author,
                 mapOf("account" to account, "from" to statement.from.toEpochDay(), "to" to statement.to.toEpochDay())))
         }
-        return GPayImport(records, added, out, duplicates, inBank, missing, card)
+        return GPayImport(records, added, out, duplicates, inBank, missing, card, timed)
     }
 }

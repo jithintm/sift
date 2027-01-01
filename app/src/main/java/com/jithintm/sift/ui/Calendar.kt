@@ -47,7 +47,7 @@ fun CalendarScreen(model: AppModel) {
             Soft("Bills", { model.open(Screen.Bills) })
             MonthStep(model)
         }
-        LazyColumn(contentPadding = listPadding, verticalArrangement = listGap) {
+        LazyColumn(Modifier.fillMaxSize().swipeMonths(model), contentPadding = listPadding, verticalArrangement = listGap) {
             item { AccountChips(model) }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -83,7 +83,7 @@ fun CalendarScreen(model: AppModel) {
                 }
             }
             item { Note("Red: spent · green: money in · dot: bill. Grey days have no statement.") }
-            val list = byDay[chosen].orEmpty()
+            val list = byDay[chosen].orEmpty().sortedWith(latestFirst)
             item {
                 Row {
                     Text(day(chosen), Modifier.weight(1f), fontWeight = FontWeight.Bold)

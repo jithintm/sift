@@ -9,12 +9,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.jithintm.sift.BuildConfig
 import com.jithintm.sift.data.AppUpdater
+import com.jithintm.sift.extras.UpdateCheck
 import kotlinx.coroutines.launch
+
+/** Opens the sheet by itself when a newer version is first seen. */
+@Composable
+fun UpdatePopup(model: AppModel) {
+    val updater = model.updater
+    val version = updater.release?.version ?: return
+    // Once for each time the app is started, and never over an import.
+    if (updater.announce && model.popped != version && model.importing == null) {
+        UpdateSheet(model) { model.popped = version }
+    }
+}
 
 /** A quiet card on Home when a newer version is out. */
 @Composable
 fun UpdateCard(model: AppModel) {
-    val release = model.updater.offer ?: return
+    val release = model.updater.release ?: return
     var open by remember { mutableStateOf(false) }
     Box16(onClick = { open = true }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -65,6 +77,18 @@ fun VersionCard(model: AppModel) {
         Label("About")
         Option("Check for updates", { look() }, enabled = !updater.checking, sub = "Sift ${BuildConfig.VERSION_NAME} · " +
             if (updater.checking) "checking…" else updater.release?.let { "${it.version} is ready" } ?: said ?: "tap to check")
+        var notify by remember { mutableStateOf(model.prefs.notifyUpdates) }
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val permission = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Text("Notify me", fontWeight = FontWeight.SemiBold); Note("When a new version is out") }
+            Flip(notify) { on ->
+                notify = on
+                model.prefs.notifyUpdates = on
+                UpdateCheck.schedule(context)
+                if (on && android.os.Build.VERSION.SDK_INT >= 33) permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
         Label("Update channel")
         Chips {
             Choice("Stable", !updater.beta) { updater.channel(false); look() }

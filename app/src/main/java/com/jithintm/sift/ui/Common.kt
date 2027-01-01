@@ -1,5 +1,7 @@
 package com.jithintm.sift.ui
 
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.foundation.BorderStroke
@@ -34,6 +36,21 @@ private val shortFormat = DateTimeFormatter.ofPattern("d MMM")
 private val monthFormat = DateTimeFormatter.ofPattern("MMMM yyyy")
 fun day(d: LocalDate): String = d.format(dayFormat)
 fun shortDay(d: LocalDate): String = d.format(shortFormat)
+/** Swiping left shows the next month and right the one before. Rows that scroll sideways keep their own swipe. */
+fun Modifier.swipeMonths(model: AppModel, on: Boolean = true): Modifier = if (!on) this else pointerInput(model) {
+    var moved = 0f
+    detectHorizontalDragGestures(
+        onDragStart = { moved = 0f },
+        onDragEnd = {
+            if (moved > 64.dp.toPx()) model.month = model.month.minusMonths(1)
+            else if (moved < -64.dp.toPx()) model.month = model.month.plusMonths(1)
+        },
+    ) { change, by -> change.consume(); moved += by }
+}
+
+/** By day, then by time where one is known. */
+val latestFirst: Comparator<Item> = compareByDescending<Item> { it.txn.date }.thenByDescending { it.txn.time }
+
 fun monthName(m: YearMonth): String = m.format(monthFormat)
 
 val soft @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
@@ -153,7 +170,7 @@ fun TxnCard(model: AppModel, item: Item, selected: Boolean = false, dated: Boole
             CategoryBadge(item.category)
             Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
                 Text(item.payee, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Note("${if (dated) "${shortDay(t.date)} · " else ""}${if (item.skipped) "Skipped" else item.category}${if (item.category == Categories.LENT) item.shares.joinToString { " to ${it.person}" } else if (item.shares.isNotEmpty()) " · split" else ""} · ${t.account.substringBefore(':').let { when (it) { GPay.WALLET -> "UPI Lite"; GPay.CARD -> "Card"; else -> it } }}")
+                Note("${if (dated) "${shortDay(t.date)} · " else ""}${if (t.time >= 0) "${clockTime(t.time)} · " else ""}${if (item.skipped) "Skipped" else item.category}${if (item.category == Categories.LENT) item.shares.joinToString { " to ${it.person}" } else if (item.shares.isNotEmpty()) " · split" else ""} · ${t.account.substringBefore(':').let { when (it) { GPay.WALLET -> "UPI Lite"; GPay.CARD -> "Card"; else -> it } }}")
             }
             Text((if (t.amount > 0) "+" else "−") + rupees(kotlin.math.abs(t.amount), t.amount % 100 != 0L), color = if (t.amount > 0) inColor else MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.titleMedium, maxLines = 1)

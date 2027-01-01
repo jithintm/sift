@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import com.jithintm.sift.extras.UpdateCheck
 import com.jithintm.sift.extras.Reminders
 
 class MainActivity : ComponentActivity() {
@@ -48,7 +49,7 @@ class MainActivity : ComponentActivity() {
         applyWindowFlags()
         Reminders.schedule(this)
         if (savedInstanceState == null) open(intent)
-        model.lookForUpdate()
+        UpdateCheck.schedule(this)
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { model.keepSynced() } }
         setContent {
             SiftTheme(model.dark, model.palette) {
@@ -69,6 +70,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Asked once, after there is something in the app, so that it is not the first thing seen. */
+    private fun askToNotify() {
+        if (Build.VERSION.SDK_INT < 33 || !model.updater.enabled || model.prefs.askedNotify || !model.prefs.notifyUpdates || model.view.items.isEmpty()) return
+        model.prefs.askedNotify = true
+        requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
+    }
+
     /** Keeps the screen out of the recent apps list when asked to. */
     private fun applyWindowFlags() {
         val private = model.prefs.hideRecents || model.prefs.lock
@@ -78,6 +86,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        model.lookForUpdate()
+        askToNotify()
         // A file picker or share sheet leaves the app briefly; only lock after a minute away.
         if (model.prefs.lock && stoppedAt != 0L && android.os.SystemClock.elapsedRealtime() - stoppedAt > 60_000) model.locked = true
         if (model.locked) unlock()
@@ -187,4 +197,5 @@ fun Root(model: AppModel, applyWindowFlags: () -> Unit) {
         if (tabs.any { it.first == screen } && !model.selecting) Tabs(model, Modifier.align(Alignment.BottomCenter))
     }
     ImportDialogs(model)
+    UpdatePopup(model)
 }

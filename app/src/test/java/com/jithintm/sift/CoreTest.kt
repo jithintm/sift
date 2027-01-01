@@ -310,7 +310,7 @@ class MoneyTest {
             "Date & time Transaction details Amount",
             "01 Jul, 2026 Paid to METRO RAIL ₹40", "08:31 AM UPI reference number: 111111111111", "Paid by UPI Lite | HDFC Bank 1234",
             "02 Jul, 2026 Top-up to UPI Lite ₹2,000", "UPI reference number: 222222222222", "Paid by HDFC Bank 1234",
-            "03 Jul, 2026 Paid to Big Shop ₹1,616", "UPI reference number: 333333333333", "Paid by HDFC Bank 1234",
+            "03 Jul, 2026 Paid to Big Shop ₹1,616", "09:05 PM UPI reference number: 333333333333", "Paid by HDFC Bank 1234",
             "04 Jul, 2026 Paid to Fuel ₹2,000", "Transaction ID: abc-1", "Paid by Regalia Gold Credit Card | Visa credit card")
         org.junit.Assert.assertTrue(GPay.matches(lines))
         val statement = GPay.parse(lines)
@@ -321,6 +321,11 @@ class MoneyTest {
         org.junit.Assert.assertEquals(listOf(2, 1, 0, 1), listOf(plan.added, plan.inBank, plan.missing, plan.card))
         val all = (listOf(topUp, shop) + plan.records).associateBy { it.key }
         org.junit.Assert.assertEquals(0, GPay.plan(statement, all, "d", 3).added)
+        // The time of day reaches both the new UPI Lite row and the bank row it matches, once.
+        org.junit.Assert.assertEquals(8 * 60 + 31, statement.rows[0].time)
+        org.junit.Assert.assertEquals(0, GPay.plan(statement, all, "d", 3).timed)
+        val untimed = all.mapValues { it.value.copy(body = it.value.body - "time") }
+        org.junit.Assert.assertTrue(GPay.plan(statement, untimed, "d", 3).timed >= 2)
         val items = Resolve.items("p", Snapshot(all.values))
         org.junit.Assert.assertEquals(4_000L + 200_000L + 161_600L, items.sumOf { it.spend })
     }
@@ -368,5 +373,14 @@ class MoneyTest {
         // With the bills in between missing, a much later one leaves the old payment alone.
         val late = listOf(txns[0], txn("HDFC:1111", 12, 20, -1_000_00, "CC 000111XXXXXX2222 AUTOPAY SI-TAD"))
         org.junit.Assert.assertEquals(0L, GPay.covered(late).values.single())
+    }
+
+    @Test fun aNameAlreadyOnFileIsSuggested() {
+        val known = listOf("Ravi Kumar", "Anu Shah", "Binu")
+        org.junit.Assert.assertEquals(listOf("Ravi Kumar"), Names.suggest(known, "Ravi K"))
+        org.junit.Assert.assertEquals(listOf("Anu Shah"), Names.suggest(known, "sha"))
+        org.junit.Assert.assertEquals(listOf("Binu"), Names.suggest(known, "Binu Thomas"))
+        org.junit.Assert.assertEquals("Ravi Kumar", Names.canonical(known, " ravi  kumar "))
+        org.junit.Assert.assertEquals("Ravi K", Names.canonical(known, "Ravi K"))
     }
 }

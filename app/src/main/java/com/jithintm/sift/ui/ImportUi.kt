@@ -105,6 +105,7 @@ fun WalletPreview(model: AppModel, state: ImportState.Wallet) {
             }
             Box16 {
                 if (plan.inBank > 0) Pair2("Already in your bank statement", "${plan.inBank}")
+                if (plan.timed > 0) Pair2("Saved ones that get a time", "${plan.timed}")
                 if (plan.missing > 0) Pair2("Bank statement not added yet", "${plan.missing}")
                 if (plan.card > 0) Pair2("Paid by card, included", "${plan.card}")
                 Note("UPI Lite and card payments are added, as no bank lists them. UPI Lite top-ups and card bills are then not counted a second time.")
@@ -125,7 +126,7 @@ fun WalletPreview(model: AppModel, state: ImportState.Wallet) {
             }
         }
         Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
-            Button({ model.confirm(state) }, Modifier.fillMaxWidth().height(56.dp)) { Text(if (plan.added == 0) "Nothing new — save the covered dates" else "Add ${plan.added} payments") }
+            Button({ model.confirm(state) }, Modifier.fillMaxWidth().height(56.dp)) { Text(when { plan.added > 0 -> "Add ${plan.added} payments"; plan.timed > 0 -> "Add times to ${plan.timed} payments"; else -> "Nothing new — save the covered dates" }) }
             Soft({ model.importing = null }, Modifier.fillMaxWidth().height(52.dp)) { Text("Cancel") }
         }
     }

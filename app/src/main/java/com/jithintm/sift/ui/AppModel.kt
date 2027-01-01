@@ -52,6 +52,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val updater = AppUpdater(app, prefs).also { u -> InstallResult.failed = { u.step = AppUpdater.Step.Failed("Android didn't install it. Try again.") } }
     /** Runs with the app, so that closing the sheet does not stop the download. */
     fun install() { viewModelScope.launch { updater.install() } }
+    /** The version whose sheet has already been shown and closed. */
+    var popped by mutableStateOf("")
     fun lookForUpdate() { viewModelScope.launch { updater.check() } }
 
     /** Sends what has changed a moment later, so that a burst of edits goes together. */

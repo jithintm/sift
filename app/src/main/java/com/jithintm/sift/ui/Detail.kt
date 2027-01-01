@@ -58,7 +58,7 @@ fun DetailScreen(model: AppModel, screen: Screen.Detail) {
             }
             Box16 {
                 Pair2(if (t.amount > 0) "Received in" else "Paid from", model.view.accounts.firstOrNull { it.key == item.accountKey }?.label ?: when (t.account.substringBefore(':')) { GPay.WALLET -> "UPI Lite"; GPay.CARD -> "Card, via Google Pay"; else -> t.account })
-                Pair2("On", day(t.date))
+                Pair2("On", day(t.date) + if (t.time >= 0) ", ${clockTime(t.time)}" else "")
                 // Google Pay gives no balance.
                 if (!GPay.own(t.account)) Pair2("Balance after", rupees(t.balance, true))
                 Note(t.narration)
@@ -124,7 +124,7 @@ fun DetailScreen(model: AppModel, screen: Screen.Detail) {
     if (tagging) AskText("Add a tag", "Tag", save = { model.addTag(listOf(item.id), it) }) { tagging = false }
     if (renaming) AskText("Name for ${item.payee}", "Name", item.payee, allowEmpty = true, save = { model.rename(item, it) }) { renaming = false }
     if (lending) LendSheet(model, listOf(item.id), { lending = false })
-    if (splitting) SplitDialog(item, { model.addShares(item, it) }) { splitting = false }
+    if (splitting) SplitDialog(item, model.people, { model.addShares(item, it) }) { splitting = false }
     if (refunding) {
         val options = Insights.refundCandidates(item, model.view.items)
         Panel("Which payment came back?", { refunding = false }) {
@@ -136,16 +136,19 @@ fun DetailScreen(model: AppModel, screen: Screen.Detail) {
 
 /** Add people to a payment, sharing it equally or with a typed amount each. */
 @Composable
-private fun SplitDialog(item: Item, save: (List<Pair<String, Long>>) -> Unit, close: () -> Unit) {
+private fun SplitDialog(item: Item, known: List<String>, save: (List<Pair<String, Long>>) -> Unit, close: () -> Unit) {
     var names by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
     val total = -item.txn.amount
     val taken = item.shares.sumOf { it.amount }
-    val people = names.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
+    val people = names.split(",").map { Names.canonical(known, it) }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
     val each = if (amount.isBlank()) { if (people.isEmpty()) 0 else (total - taken) / (people.size + 1) } else parseMoney(amount) ?: 0
     val fits = people.isNotEmpty() && each > 0 && taken + each * people.size <= total
     Sheet("Split ${rupees(total)}", "Save split", fits, { save(people.map { it to each }); close() }, close) {
         Field(names, { names = it }, label = "Names, separated by commas")
+        // Suggestions are for the name being typed, the one after the last comma.
+        val before = names.substringBeforeLast(',', "").split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        KnownPeople(known.filter { k -> before.none { it.equals(k, true) } }, names.substringAfterLast(',')) { names = (before + it).joinToString(", ") + ", " }
         Field(amount, { amount = it }, label = "Amount each", hint = "Empty = equal, with you")
         if (people.isNotEmpty()) Text(if (fits) "Each owes ${rupees(each, true)}" else "That is more than the payment.", color = if (fits) MaterialTheme.colorScheme.onSurface else bad)
     }

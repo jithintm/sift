@@ -60,7 +60,7 @@ fun HomeScreen(model: AppModel, add: () -> Unit) {
             Welcome(model, add)
         } else
         LazyColumn(contentPadding = listPadding, verticalArrangement = listGap) {
-            if (model.updater.offer != null) item { UpdateCard(model) }
+            if (model.updater.release != null) item { UpdateCard(model) }
             item { Balance(model, add) { renaming = it } }
             if (view.accounts.size > 1) item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

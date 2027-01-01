@@ -27,7 +27,7 @@ data class Txn(
     val amount: Long,
     val balance: Long,
     /** Place within its day as the bank printed it, from 1; 0 when not recorded. */
-    val seq: Int = 0,
+    val seq: Int = 0, /** Minutes after midnight, or -1: only Google Pay gives a time. */ val time: Int = -1,
 )
 
 data class Share(val id: String, val txn: String, val person: String, val amount: Long, val paid: Boolean)
@@ -50,7 +50,8 @@ class Snapshot(records: Collection<Record>) {
     private fun values(kind: String) = of(kind).associate { it.id to it.str("v") }
 
     val txns = of(Kind.TXN).map {
-        Txn(it.id, it.str("account"), LocalDate.ofEpochDay(it.long("date")), it.str("narration"), it.str("ref"), it.long("amount"), it.long("balance"), it.long("seq").toInt())
+        Txn(it.id, it.str("account"), LocalDate.ofEpochDay(it.long("date")), it.str("narration"), it.str("ref"), it.long("amount"), it.long("balance"), it.long("seq").toInt(),
+            if ("time" in it.body) it.long("time").toInt() else -1)
     }
     val spans = of(Kind.STATEMENT).map { Span(it.str("account"), LocalDate.ofEpochDay(it.long("from")), LocalDate.ofEpochDay(it.long("to"))) }
     val accounts = of(Kind.ACCOUNT).associate { it.id to AccountInfo(it.id, it.str("name"), it.str("holder")) }

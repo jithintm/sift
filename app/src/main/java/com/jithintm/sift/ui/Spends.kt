@@ -74,7 +74,7 @@ fun SpendsScreen(model: AppModel) {
         inTime && (!onlySkipped || i.skipped) && (direction == 0 || (direction == 1) == (i.txn.amount > 0)) && (term.isEmpty() ||
             amount?.invoke(kotlin.math.abs(i.txn.amount)) == true || i.category.equals(term, true) ||
             listOf(i.payee, i.txn.narration, i.note, i.trip?.name.orEmpty()).any { it.contains(term, true) } || i.tags.any { it.contains(term, true) })
-    }
+    }.sortedWith(latestFirst)
     Column(Modifier.fillMaxSize()) {
         Header("Transactions") { Soft(if (selected.isEmpty()) "Select all" else "Clear", { selected = if (selected.isEmpty()) list.map { it.id }.toSet() else emptySet() }) }
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), Arrangement.spacedBy(2.dp)) {
@@ -96,7 +96,7 @@ fun SpendsScreen(model: AppModel) {
                 Note("${list.size} found · spent ${rupees(list.sumOf { it.spend })}", modifier = Modifier.weight(1f).padding(top = 14.dp))
             }
         }
-        LazyColumn(Modifier.weight(1f), contentPadding = listPadding, verticalArrangement = listGap) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().swipeMonths(model, !allTime && dates == null), contentPadding = listPadding, verticalArrangement = listGap) {
             itemsIndexed(list, key = { _, i -> i.id }) { at, item ->
               Column {
                 if (at == 0 || list[at - 1].txn.date != item.txn.date)

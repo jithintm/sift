@@ -18,13 +18,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jithintm.sift.core.*
 
+/** Under a name field: people already on file who match, or a note that this is someone new. */
+@Composable
+fun KnownPeople(known: List<String>, typed: String, pick: (String) -> Unit) {
+    val name = typed.trim()
+    if (known.isEmpty()) return
+    val found = Names.suggest(known, name)
+    val same = Names.canonical(known, name) in known
+    if (found.isNotEmpty()) Chips { found.take(12).forEach { p -> Choice(p, p.equals(name, true)) { pick(p) } } }
+    if (name.isNotEmpty() && !same) Note(if (found.isEmpty()) "New person: $name" else "Tap a name above if you mean them. Otherwise \u201c$name\u201d is saved as a new person.")
+}
+
 /** Asks who the money went to. */
 @Composable
 fun LendSheet(model: AppModel, ids: Collection<String>, close: () -> Unit, done: () -> Unit = {}) {
     var name by remember { mutableStateOf("") }
-    Sheet("Lent to", "Save loan", name.isNotBlank(), { model.lend(ids, name); done(); close() }, close) {
-        if (model.people.isNotEmpty()) Chips { model.people.forEach { p -> Choice(p, name == p) { name = p } } }
+    Sheet("Lent to", "Save loan", name.isNotBlank(), { model.lend(ids, Names.canonical(model.people, name)); done(); close() }, close) {
         Field(name, { name = it }, label = "Friend's name")
+        KnownPeople(model.people, name) { name = it }
         Note("It won't count as spending. It shows under Owes me until it is paid back.")
     }
 }

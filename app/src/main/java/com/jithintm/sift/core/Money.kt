@@ -21,3 +21,6 @@ fun parseMoney(s: String): Long? {
     val p = w * 100 + frac.padEnd(2, '0').toLong()
     return if (sign == "-") -p else p
 }
+
+/** "7:09 pm" from minutes after midnight. */
+fun clockTime(minutes: Int): String = "${(minutes / 60 + 11) % 12 + 1}:${(minutes % 60).toString().padStart(2, '0')} ${if (minutes < 720) "am" else "pm"}"

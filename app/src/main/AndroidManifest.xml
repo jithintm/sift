@@ -23,6 +23,7 @@
             </intent-filter>
         </activity>
         <receiver android:name=".data.InstallResult" android:exported="false" />
+        <receiver android:name=".extras.UpdateCheck" android:exported="false" />
         <receiver android:name=".extras.SpendWidget" android:exported="false">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget" />

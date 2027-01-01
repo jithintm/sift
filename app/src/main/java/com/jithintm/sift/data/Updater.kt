@@ -57,8 +57,8 @@ class AppUpdater(private val context: Context, private val prefs: Prefs) {
         private set
     var step by mutableStateOf<Step>(Step.Idle)
 
-    /** Shown on Home unless this version was put off. */
-    val offer: Release? get() = release?.takeIf { it.version != later }
+    /** Whether to bring the new version up unasked: not one that was put off. */
+    val announce: Boolean get() = release.let { it != null && it.version != later }
     private var later by mutableStateOf(prefs.skippedVersion)
 
     fun later() {
@@ -66,10 +66,10 @@ class AppUpdater(private val context: Context, private val prefs: Prefs) {
         prefs.skippedVersion = later
     }
 
-    /** Twice a day on its own; [asked] checks now and says what went wrong. */
-    suspend fun check(asked: Boolean = false): String? {
+    /** Hourly at most on its own, unless [force]d; [asked] checks now and says what went wrong. */
+    suspend fun check(asked: Boolean = false, force: Boolean = false): String? {
         if (!enabled) return "Updates are off in test builds."
-        if (!asked && System.currentTimeMillis() - prefs.checkedAt < 12 * 3600_000L) return null
+        if (!asked && !force && System.currentTimeMillis() - prefs.checkedAt < 3600_000L) return null
         checking = true
         try {
             val channel = beta

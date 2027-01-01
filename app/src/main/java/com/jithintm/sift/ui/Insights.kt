@@ -43,7 +43,7 @@ fun InsightsScreen(model: AppModel) {
 
     Column(Modifier.fillMaxSize()) {
         Header("Insights") { MonthStep(model) }
-        LazyColumn(contentPadding = listPadding, verticalArrangement = listGap) {
+        LazyColumn(Modifier.fillMaxSize().swipeMonths(model), contentPadding = listPadding, verticalArrangement = listGap) {
             item {
                 Chips {
                     Choice("Cash flow", true) {}
@@ -136,7 +136,7 @@ fun RecapScreen(model: AppModel) {
     val tags = items.flatMap { i -> i.tags.map { it to i.spend } }.groupBy({ it.first }, { it.second }).map { it.key to it.value.sum() }.filter { it.second > 0 }.sortedByDescending { it.second }.take(10)
     Column(Modifier.fillMaxSize()) {
         Header("Recap", model, monthName(month)) { MonthStep(model) }
-        LazyColumn(contentPadding = listPadding, verticalArrangement = listGap) {
+        LazyColumn(Modifier.fillMaxSize().swipeMonths(model), contentPadding = listPadding, verticalArrangement = listGap) {
             if (now.cover == Cover.NONE) { item { Note("No statements for this month.") }; return@LazyColumn }
             item {
                 Box16 {
@@ -183,7 +183,7 @@ fun BudgetsScreen(model: AppModel) {
     }
     Column(Modifier.fillMaxSize()) {
         Header("Budgets", model) { MonthStep(model) }
-        LazyColumn(contentPadding = listPadding, verticalArrangement = listGap) {
+        LazyColumn(Modifier.fillMaxSize().swipeMonths(model), contentPadding = listPadding, verticalArrangement = listGap) {
             if (totals.cover != Cover.FULL) item { Note(if (totals.cover == Cover.NONE) "No statements for ${monthName(month)}." else "${monthName(month)} is only partly covered by statements.") }
             item {
                 Box16 {

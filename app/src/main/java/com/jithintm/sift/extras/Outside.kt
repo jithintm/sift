@@ -12,6 +12,10 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
+import com.jithintm.sift.BuildConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import com.jithintm.sift.R
 import com.jithintm.sift.core.*
 import com.jithintm.sift.data.*
@@ -19,7 +23,7 @@ import com.jithintm.sift.ui.MainActivity
 import java.time.LocalDate
 import java.time.YearMonth
 
-// What the app shows outside its own screens: the home screen widget and bill reminders.
+// What the app shows outside its own screens: the home screen widget and notifications.
 
 private fun load(context: Context): Pair<Prefs, View> {
     val prefs = Prefs(context)
@@ -68,7 +72,7 @@ fun refreshOutside(context: Context) {
 /** Once a day, mention bills due within two days. */
 class Reminders : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) { schedule(context); return }
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) { schedule(context); UpdateCheck.schedule(context); return }
         val (prefs, view) = load(context)
         refreshOutside(context)
         if (!prefs.remindBills) return
@@ -90,6 +94,42 @@ class Reminders : BroadcastReceiver() {
             if (!Prefs(context).remindBills) { alarms.cancel(intent); return }
             val nine = java.time.ZonedDateTime.now().withHour(9).withMinute(0).let { if (it.isBefore(java.time.ZonedDateTime.now())) it.plusDays(1) else it }
             alarms.setInexactRepeating(AlarmManager.RTC_WAKEUP, nine.toInstant().toEpochMilli(), AlarmManager.INTERVAL_DAY, intent)
+        }
+    }
+}
+
+/** Twice a day, look for a newer Sift and say so once for each version. */
+class UpdateCheck : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val prefs = Prefs(context)
+        if (!prefs.notifyUpdates) return
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.Main).launch {
+            try {
+                val updater = AppUpdater(context, prefs)
+                updater.check(force = true)
+                updater.release?.takeIf { updater.announce && it.version != prefs.notifiedVersion }?.let { r ->
+                    val manager = context.getSystemService(NotificationManager::class.java)
+                    if (!manager.areNotificationsEnabled()) return@let
+                    manager.createNotificationChannel(NotificationChannel("updates", "App updates", NotificationManager.IMPORTANCE_DEFAULT))
+                    manager.notify(2, Notification.Builder(context, "updates").setSmallIcon(R.drawable.ic_stat)
+                        .setContentTitle("Sift ${r.version}${if (r.beta) " beta" else ""} is ready").setContentText("Tap to see what's new and update")
+                        .setContentIntent(openApp(context)).setAutoCancel(true).build())
+                    prefs.notifiedVersion = r.version
+                }
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    companion object {
+        fun schedule(context: Context) {
+            if (BuildConfig.EMULATOR_HOST.isNotEmpty()) return
+            val alarms = context.getSystemService(AlarmManager::class.java)
+            val intent = PendingIntent.getBroadcast(context, 2, Intent(context, UpdateCheck::class.java), PendingIntent.FLAG_IMMUTABLE)
+            if (!Prefs(context).notifyUpdates) { alarms.cancel(intent); return }
+            alarms.setInexactRepeating(AlarmManager.RTC, System.currentTimeMillis() + AlarmManager.INTERVAL_HOUR, AlarmManager.INTERVAL_HALF_DAY, intent)
         }
     }
 }
