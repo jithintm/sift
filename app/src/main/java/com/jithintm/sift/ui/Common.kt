@@ -1,5 +1,6 @@
 package com.jithintm.sift.ui
 
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -114,11 +115,15 @@ fun Round(onClick: () -> Unit, content: @Composable () -> Unit) =
     }
 
 @Composable
-fun Header(title: String, model: AppModel? = null, sub: String? = null, actions: @Composable RowScope.() -> Unit = {}) {
+fun Header(title: String, model: AppModel? = null, sub: String? = null, onTitle: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
     Row(Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 68.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         if (model != null) { Round({ model.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }; Spacer(Modifier.width(12.dp)) }
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f).then(if (onTitle != null) Modifier.combinedClickableOnce(onTitle) else Modifier)) {
+            // A title that opens something says so with an arrow.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (onTitle != null) Icon(Icons.Default.KeyboardArrowDown, "Pick a month")
+            }
             sub?.let { Note(it) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = actions)
@@ -126,8 +131,14 @@ fun Header(title: String, model: AppModel? = null, sub: String? = null, actions:
 }
 
 @Composable
-fun MonthStep(model: AppModel) = Row {
+fun MonthStep(model: AppModel, named: Boolean = false) = Row(verticalAlignment = Alignment.CenterVertically) {
+    var picking by remember { mutableStateOf(false) }
     IconButton({ model.month = model.month.minusMonths(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month") }
+    if (named) TextButton({ picking = true }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+        Text(model.month.format(java.time.format.DateTimeFormatter.ofPattern("MMM yyyy")), color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+        Icon(Icons.Default.KeyboardArrowDown, "Pick a month", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurface)
+    }
+    if (picking) MonthPicker(model) { picking = false }
     IconButton({ model.month = model.month.plusMonths(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month") }
 }
 
@@ -192,4 +203,32 @@ fun AskText(title: String, label: String, start: String = "", number: Boolean = 
 @Composable
 fun OnHero(content: @Composable ColumnScope.() -> Unit) = Surface(Modifier.fillMaxWidth(), MaterialTheme.shapes.extraLarge, heroColor, Ink) {
     Column(Modifier.padding(20.dp), Arrangement.spacedBy(8.dp), content = content)
+}
+
+/** Any month of any year there is data for; months without a statement are faint. */
+@Composable
+fun MonthPicker(model: AppModel, close: () -> Unit) {
+    var year by remember { mutableIntStateOf(model.month.year) }
+    val first = model.view.coverage.start?.year ?: year
+    val last = maxOf(model.view.coverage.end?.year ?: year, model.today().year)
+    Panel("Go to month", close) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton({ year-- }, enabled = year > first) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous year") }
+            Text("$year", Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.titleLarge)
+            IconButton({ year++ }, enabled = year < last) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next year") }
+        }
+        (1..12).chunked(3).forEach { row ->
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                row.forEach { n ->
+                    val month = java.time.YearMonth.of(year, n)
+                    val chosen = month == model.month
+                    FilledTonalButton({ model.month = month; close() }, Modifier.weight(1f).height(48.dp),
+                        colors = if (chosen) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors()) {
+                        Text(month.format(java.time.format.DateTimeFormatter.ofPattern("MMM")),
+                            color = if (!chosen && model.view.coverage.month(month) == com.jithintm.sift.core.Cover.NONE) soft.copy(alpha = 0.5f) else androidx.compose.ui.graphics.Color.Unspecified)
+                    }
+                }
+            }
+        }
+    }
 }

@@ -530,4 +530,43 @@ class MoneyTest {
         org.junit.Assert.assertNull("week-old data", Plan.free(30_000_00, day(3, 10), day(3, 25), items, emptyList(), cover, dues))
         org.junit.Assert.assertNull("no salary", Plan.free(30_000_00, day(3, 10), day(3, 12), emptyList(), emptyList(), cover, dues))
     }
+
+    private fun money(id: String, month: Int, paise: Long, what: String, balance: Long = 0) = Record(Kind.TXN, id, 1, "d", mapOf("account" to "HDFC:1",
+        "date" to java.time.LocalDate.of(2025, month, 5).toEpochDay(), "narration" to what, "ref" to id, "amount" to paise, "balance" to balance, "seq" to 1L))
+
+    @Test fun aGoalCountsEachPaymentOnceAndHandMarksWin() {
+        val items = Resolve.items("p", Snapshot(listOf(money("a", 1, -100_00, "UPI-FUND HOUSE-a@ybl"), money("b", 2, -100_00, "UPI-FUND HOUSE-a@ybl"),
+            money("c", 3, -100_00, "UPI-FUND HOUSE-a@ybl"), money("d", 3, -50_00, "UPI-OTHER SHOP-b@ybl"))))
+        val payee = items.first { it.id == "a" }.payee
+        fun goal(id: String) = Goal(id, id, 1000_00, null, 0, 10_00, listOf(payee), java.time.LocalDate.of(2025, 2, 1))
+        val got = Goals.payments(listOf(goal("x"), goal("y")), items, mapOf("c" to "", "d" to "y"))
+        org.junit.Assert.assertEquals(mapOf("x" to listOf("b"), "y" to listOf("d")), got.mapValues { e -> e.value.map { it.id } })
+        org.junit.Assert.assertEquals(110_00L, Goals.saved(goal("x"), got.getValue("x")))
+    }
+
+    @Test fun netWorthUsesTheLatestValueAndBothSidesOfTheFlowMatch() {
+        val records = listOf(money("s", 1, 500_00, "NEFT CR-X-ACME-SALARY", 500_00), money("r", 2, -200_00, "UPI-ROOM RENT-x@ybl", 300_00))
+        val items = Resolve.items("p", Snapshot(records))
+        fun day(m: Int) = java.time.LocalDate.of(2025, m, 1)
+        val values = listOf(Worth("Car loan", day(1), 100_00, true), Worth("car loan", day(2), 80_00, true), Worth("PPF", day(2), 50_00, false))
+        val history = NetWorth.history(items.map { it.txn }, values, java.time.YearMonth.of(2025, 2), 3)
+        org.junit.Assert.assertEquals(listOf(400_00L, 270_00L), history.map { it.net })
+        val flow = Flow.of(items)
+        org.junit.Assert.assertEquals(flow.from.sumOf { it.second }, flow.to.sumOf { it.second })
+        org.junit.Assert.assertEquals("Saved" to 300_00L, flow.to.last())
+    }
+
+    @Test fun theBalanceHistoryFillsEveryDayAndDoesNotJumpForALaterAccount() {
+        fun txn(id: String, account: String, day: Int, paise: Long, balance: Long) =
+            Txn(id, account, java.time.LocalDate.of(2025, 1, day), "x", id, paise, balance, 1)
+        val got = History.daily(listOf(txn("a", "one", 1, -10, 90), txn("b", "two", 3, 50, 1050), txn("c", "one", 3, -20, 70)))
+        org.junit.Assert.assertEquals(listOf(1090L, 1090L, 1120L), got.map { it.second })
+    }
+
+    @Test fun daysWithoutAStatementAreGaps() {
+        fun day(n: Int) = java.time.LocalDate.of(2025, 1, n)
+        val txns = listOf(Txn("a", "one", day(1), "x", "a", -10, 90, 1), Txn("b", "one", day(5), "x", "b", -10, 500, 1))
+        val gaps = History.gaps(txns) { _, d -> d.dayOfMonth <= 2 || d.dayOfMonth >= 5 }
+        org.junit.Assert.assertEquals(setOf(day(3), day(4)), gaps)
+    }
 }

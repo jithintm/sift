@@ -43,7 +43,9 @@ fun CalendarScreen(model: AppModel) {
     fun hasData(d: LocalDate) = accounts.any { key -> view.coverage.covered(key, d) }
 
     Column(Modifier.fillMaxSize()) {
-        Header(monthName(month)) {
+        var jumping by remember { mutableStateOf(false) }
+        if (jumping) MonthPicker(model) { jumping = false }
+        Header(month.format(java.time.format.DateTimeFormatter.ofPattern("MMM yyyy")), onTitle = { jumping = true }) {
             Soft("Bills", { model.open(Screen.Bills) })
             MonthStep(model)
         }

@@ -66,6 +66,16 @@ fun DetailScreen(model: AppModel, screen: Screen.Detail) {
                 Note(t.narration)
                 if (t.ref.isNotEmpty()) Note("Ref ${t.ref}")
             }
+            if (model.view.goals.isNotEmpty() && item.txn.amount < 0) Box16 {
+                val goals = model.view.goals
+                val current = Goals.payments(goals, listOf(item), model.view.goalOf).keys.firstOrNull()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Savings goal", Modifier.weight(1f), color = soft)
+                    Pick(goals.firstOrNull { it.id == current }?.name ?: "None", listOf("None") + goals.map { it.name }, title = "Savings goal") {
+                        model.setGoal(item, if (it == 0) "" else goals[it - 1].id)
+                    }
+                }
+            }
             if (t.amount < 0 && item.category == Categories.LENT) Box16 {
                 Label("Loan")
                 item.shares.forEach { s ->

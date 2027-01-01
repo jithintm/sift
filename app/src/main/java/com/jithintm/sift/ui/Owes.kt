@@ -18,7 +18,9 @@ import com.jithintm.sift.core.*
 @Composable
 fun OwesScreen(model: AppModel) {
     val context = LocalContext.current
-    val debts = Insights.debts(model.view.items)
+    val everyone = Insights.debts(model.view.items)
+    var settled by rememberSaveable { mutableStateOf(false) }
+    val debts = if (settled) everyone else everyone.filter { it.owed > 0 }
     val matches = Insights.repayments(model.view.items)
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
     var paying by remember { mutableStateOf<Debt?>(null) }
@@ -57,12 +59,15 @@ fun OwesScreen(model: AppModel) {
                         if (debt.owed > 0) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Soft("Part payment", { paying = debt })
                             Soft("Paid everything", { model.repay(debt, debt.owed) })
-                            if (debts.size > 1) Soft("Merge", { merging = debt.person })
+                            if (everyone.size > 1) Soft("Merge", { merging = debt.person })
                             Soft("Remind", { context.startActivity(Intent.createChooser(reminderIntent(debt, model.prefs.upiId), null)) })
                         }
                     } else if (debt.owed > 0) Note("${debt.shares.count { !it.second.paid }} unpaid ›")
                 }
             }
+            // Paid up people stay out of the way, but can be looked up.
+            val done = everyone.count { it.owed <= 0 }
+            if (done > 0) item { Soft({ settled = !settled }) { Text(if (settled) "Hide settled" else "Show settled · $done") } }
         }
     }
     if (choosing) {
@@ -79,7 +84,7 @@ fun OwesScreen(model: AppModel) {
     }
     merging?.let { from ->
         Panel("$from is the same person as…", { merging = null }) {
-            debts.filter { it.person != from }.forEach { other -> Option(other.person, { model.mergePeople(from, other.person); merging = null }) }
+            everyone.filter { it.person != from }.forEach { other -> Option(other.person, { model.mergePeople(from, other.person); merging = null }) }
         }
     }
     lent?.let { id -> LendSheet(model, listOf(id), { lent = null }) }

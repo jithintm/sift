@@ -78,6 +78,9 @@ class Snapshot(records: Collection<Record>) {
     }
     val splitRules = of(Kind.SPLIT_RULE).mapNotNull(SplitRule::of).associateBy { it.payee }
     val fixed = of(Kind.FIXED).filter { it.flag("v") }.map { it.id }.toSet()
+    val goals = of(Kind.GOAL).map(Goal::of)
+    val goalOf = values(Kind.GOAL_OF)
+    val worth = of(Kind.WORTH).map { Worth(it.id.substringBeforeLast('|'), LocalDate.ofEpochDay(it.long("day")), it.long("value"), it.flag("loan")) }
     val notBills = of(Kind.NOT_BILL).map { it.id }.toSet()
 
     /** The covered dates, keyed the same way as [Item.accountKey]. */

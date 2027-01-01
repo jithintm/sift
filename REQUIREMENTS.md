@@ -48,3 +48,8 @@ Manual cash entry, salary-day month, PhonePe statements, SMS, bank linking, inve
 4. Savings goals, filled by marked or repeating payments; net worth with typed assets and loans;
    money-flow chart.
 5. Choose and order Home cards; category groups and icons; a modern home screen widget.
+
+## Added 2027-01-01
+- Tapping the total balance opens its history (1M, 3M, 6M, 1Y, All), with no line across days no statement covers.
+- A month can be picked from the month name, not only stepped to.
+- People who have paid up leave the Owes me list, and can still be shown.

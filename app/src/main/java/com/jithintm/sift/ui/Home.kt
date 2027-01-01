@@ -80,6 +80,8 @@ fun HomeScreen(model: AppModel, add: () -> Unit) {
             }
             item { MonthCard(model) }
             view.free(model.today())?.let { free -> item { FreeCard(free, model.today()) } }
+            item { GoalsCard(model) }
+            item { WorthCard(model) }
             view.cardDues.filter { !it.paid && !it.date.isBefore(model.today()) }.forEach { due ->
                 item {
                     Box16(onClick = { model.open(Screen.Bills) }) {
@@ -122,6 +124,33 @@ private fun FreeCard(free: Free, today: java.time.LocalDate) {
     }
 }
 
+@Composable
+private fun GoalsCard(model: AppModel) {
+    val view = model.view
+    Box16(onClick = { model.open(Screen.Goals) }) {
+        if (view.goals.isEmpty()) Pair2("Savings goals", "Add one ›")
+        else {
+            Label("Savings goals")
+            val payments = Goals.payments(view.goals, view.items, view.goalOf)
+            view.goals.take(3).forEach { goal ->
+                val saved = Goals.saved(goal, payments[goal.id].orEmpty())
+                Meter(goal.name, "${rupees(saved)} of ${rupees(goal.target)}", saved.toFloat() / goal.target.coerceAtLeast(1), accent)
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorthCard(model: AppModel) {
+    val view = model.view
+    val today = model.today()
+    val typed = NetWorth.on(view.worth, today).sumOf { if (it.loan) -it.value else it.value }
+    val cards = view.cardDues.filter { !it.paid && !it.date.isBefore(today) }.sumOf { it.amount }
+    Box16(onClick = { model.open(Screen.Worth) }) {
+        Pair2("Net worth", if (view.worth.isEmpty()) "Add what you own and owe ›" else "${rupees(view.accounts.sumOf { it.balance } + typed - cards)} ›")
+    }
+}
+
 /** What a statement is for, from its account key. */
 private fun statementName(view: com.jithintm.sift.data.View, key: String): String {
     val account = key.substringAfter('/')
@@ -138,7 +167,8 @@ private fun Balance(model: AppModel, add: () -> Unit, rename: (com.jithintm.sift
     val view = model.view
     Card(shape = MaterialTheme.shapes.extraLarge, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest)) {
         Column(Modifier.padding(6.dp)) {
-            Surface(Modifier.fillMaxWidth(), RoundedCornerShape(26.dp), heroColor, Ink) {
+            Surface(onClick = { if (view.accounts.isNotEmpty()) { model.account = null; model.open(Screen.Balance) } },
+                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp), color = heroColor, contentColor = Ink) {
                 Column(Modifier.padding(vertical = 22.dp, horizontal = 16.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
                     Text("Total balance", style = MaterialTheme.typography.titleMedium)
                     // Google Pay and card statements carry no balance, and ₹0 would be a lie.

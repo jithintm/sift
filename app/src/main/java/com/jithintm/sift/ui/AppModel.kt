@@ -42,6 +42,9 @@ sealed interface Screen {
     data class Trip(val id: String) : Screen
     data object Profiles : Screen
     data object Settings : Screen
+    data object Goals : Screen
+    data object Worth : Screen
+    data object Balance : Screen
 }
 
 class AppModel(app: Application) : AndroidViewModel(app) {
@@ -245,6 +248,18 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }, "Trip split")
 
     fun setFixed(category: String, on: Boolean) = change(listOf(Change(home, Kind.FIXED, category, if (on) value(true) else null)), "Saved")
+    private fun holder(kind: String, id: String) = library.records.entries.firstOrNull { "$kind/$id" in it.value }?.key ?: owners().first()
+    fun saveGoal(goal: Goal) = change(listOf(Change(holder(Kind.GOAL, goal.id), Kind.GOAL, goal.id, goal.body())), "Goal saved")
+    fun deleteGoal(id: String) = change(listOf(Change(holder(Kind.GOAL, id), Kind.GOAL, id, null)), "Goal deleted")
+    /** [goal] "" keeps a payment out of every goal. */
+    fun setGoal(item: Item, goal: String) = change(listOf(Change(item.profile, Kind.GOAL_OF, item.id, value(goal))), "Saved")
+    fun saveWorth(w: Worth) {
+        val id = "${w.name}|${w.day.toEpochDay()}"
+        change(listOf(Change(holder(Kind.WORTH, id), Kind.WORTH, id, mapOf("day" to w.day.toEpochDay(), "value" to w.value, "loan" to w.loan))), "Saved")
+    }
+    fun deleteWorth(name: String) = change(library.records.flatMap { (profile, records) ->
+        records.values.filter { it.kind == Kind.WORTH && !it.deleted && it.id.substringBeforeLast('|').equals(name, true) }.map { Change(profile, Kind.WORTH, it.id, null) }
+    }, "Deleted")
     fun mergePeople(from: String, into: String) = change(library.records.flatMap { (profile, records) ->
         SplitRules.merge(records.values, from, into).map { (kind, id, body) -> Change(profile, kind, id, body) }
     }, "Now one person")

@@ -26,6 +26,9 @@ class View(
     val splitRules: Map<String, SplitRule> = emptyMap(),
     val fixed: Set<String> = emptySet(),
     val cardDues: List<CardDue> = emptyList(),
+    val goals: List<Goal> = emptyList(),
+    val goalOf: Map<String, String> = emptyMap(),
+    val worth: List<Worth> = emptyList(),
 ) {
     val categories: List<String> = Categories.builtIn + custom.keys.filter { it !in Categories.builtIn }.sorted()
     val recurring: List<Recurring> by lazy { Insights.recurring(items, coverage, notBills) }
@@ -69,7 +72,9 @@ class View(
             val budgets = own?.budgets.orEmpty()
             return View(items, Coverage(spans), accounts, budgets, snaps.values.flatMap { it.trips }.distinctBy { it.id },
                 merged { it.words }, merged { it.rules }, merged { it.aliases }, merged { it.categories },
-                snaps.values.flatMap { it.notBills }.toSet(), own?.rolls.orEmpty(), merged { it.splitRules }, snaps.values.flatMap { it.fixed }.toSet(), Plan.cardDues(items, spans))
+                snaps.values.flatMap { it.notBills }.toSet(), own?.rolls.orEmpty(), merged { it.splitRules }, snaps.values.flatMap { it.fixed }.toSet(), Plan.cardDues(items, spans),
+                snaps.values.flatMap { it.goals }.distinctBy { it.id }.sortedBy { it.name.lowercase() }, merged { it.goalOf },
+                snaps.values.flatMap { it.worth })
         }
     }
 }

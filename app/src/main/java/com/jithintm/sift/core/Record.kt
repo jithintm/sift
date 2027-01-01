@@ -42,6 +42,11 @@ object Kind {
     const val SPLIT_RULE = "splitRule"
     /** A category whose spending is a fixed cost. */
     const val FIXED = "fixed"
+    const val GOAL = "goal"
+    /** Which goal a payment counts towards; "" for none. */
+    const val GOAL_OF = "goalOf"
+    /** One asset or loan on one day, id "name|day". */
+    const val WORTH = "worth"
     const val TRIP = "trip"
     const val NOT_BILL = "notbill"
     /** The profile's own name, so that it travels with sync. */
