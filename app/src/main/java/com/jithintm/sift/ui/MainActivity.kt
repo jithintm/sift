@@ -145,6 +145,12 @@ class AppActivity : ComponentActivity() {
                 com.jithintm.sift.extras.OpenTo.BUDGETS -> Screen.Budgets
                 com.jithintm.sift.extras.OpenTo.BILLS -> Screen.Bills
                 com.jithintm.sift.extras.OpenTo.INSIGHTS -> Screen.Insights
+                com.jithintm.sift.extras.OpenTo.SPENDS -> Screen.Spends
+                com.jithintm.sift.extras.OpenTo.CALENDAR -> Screen.Calendar
+                com.jithintm.sift.extras.OpenTo.OWES -> Screen.Owes
+                com.jithintm.sift.extras.OpenTo.BALANCE -> Screen.Balance
+                com.jithintm.sift.extras.OpenTo.GOALS -> Screen.Goals
+                com.jithintm.sift.extras.OpenTo.WORTH -> Screen.Worth
                 else -> Screen.Home
             })
         }

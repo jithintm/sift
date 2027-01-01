@@ -33,7 +33,7 @@ Overlapping statements are fine: a payment already saved is not added again.
 - Splits (equally, by percent or by amount, also repeating) and loans, with who owes you what, sent as a paper-style bill image with a UPI payment link.
 - Trips or events with their own totals and settle-up.
 - Your own category groups, pictures and order, and a Home screen arranged the way you like.
-- Several accounts and profiles, dark mode, eight colour themes and app icons, app lock and three home screen widgets.
+- Several accounts and profiles, dark mode, eight colour themes and app icons, app lock and fifteen home screen widgets.
 - A statement folder that lists just your PDFs, and "Share to Sift" from other apps.
 - Password-locked backups and CSV export.
 - Optional end-to-end encrypted sync across your phones, and profiles shared with a partner.

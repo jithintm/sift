@@ -36,7 +36,7 @@ import kotlin.math.roundToInt
 
 // What the app shows outside its own screens: the home screen widgets and notifications.
 
-private fun load(context: Context): Pair<Prefs, View> {
+internal fun load(context: Context): Pair<Prefs, View> {
     val prefs = Prefs(context)
     val library = Library(Db(context), prefs.device)
     val id = prefs.view.takeIf { v -> v == TOGETHER || library.profiles.any { it.id == v } } ?: library.profiles.first().id
@@ -53,19 +53,25 @@ object OpenTo {
     const val BUDGETS = "budgets"
     const val BILLS = "bills"
     const val INSIGHTS = "insights"
+    const val SPENDS = "spends"
+    const val CALENDAR = "calendar"
+    const val OWES = "owes"
+    const val BALANCE = "balance"
+    const val GOALS = "goals"
+    const val WORTH = "worth"
 }
 
 /** Each target has its own [code]: PendingIntents that differ only in extras would otherwise be shared. */
-private fun openApp(context: Context, screen: String?, code: Int) = PendingIntent.getActivity(context, code,
+internal fun openApp(context: Context, screen: String?, code: Int) = PendingIntent.getActivity(context, code,
     Intent(context, AppActivity::class.java).apply { if (screen != null) putExtra(OPEN_SCREEN, screen) }, PendingIntent.FLAG_IMMUTABLE)
 
 private fun addStatement(context: Context, code: Int) = PendingIntent.getActivity(context, code,
     Intent(context, AppActivity::class.java).setAction(ADD_STATEMENT), PendingIntent.FLAG_IMMUTABLE)
 
 /** The colours a widget uses: the app's palette and dark setting, with the backdrop and icon to match. */
-private class Look(val backdrop: Int, val add: Int, val ink: Int, val bar: Int)
+internal class Look(val backdrop: Int, val add: Int, val ink: Int, val bar: Int)
 
-private fun styleOf(context: Context, prefs: Prefs): Look {
+internal fun styleOf(context: Context, prefs: Prefs): Look {
     val dark = prefs.dark == "dark" || (prefs.dark == "system" &&
         context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES)
     val palette = prefs.palette.coerceIn(palettes.indices)
@@ -77,7 +83,7 @@ private fun styleOf(context: Context, prefs: Prefs): Look {
 }
 
 /** Sets the backdrop and the colour of each text view in [texts]. */
-private fun paint(remote: RemoteViews, look: Look, vararg texts: Int) {
+internal fun paint(remote: RemoteViews, look: Look, vararg texts: Int) {
     remote.setInt(R.id.widget, "setBackgroundResource", look.backdrop)
     texts.forEach { remote.setTextColor(it, look.ink) }
 }
@@ -245,6 +251,7 @@ fun refreshOutside(context: Context) {
     ids(SpendWidget::class.java).takeIf { it.isNotEmpty() }?.let { drawSpend(context, manager, it) }
     ids(SpendSmallWidget::class.java).takeIf { it.isNotEmpty() }?.let { drawSmall(context, manager, it) }
     ids(BudgetRingWidget::class.java).takeIf { it.isNotEmpty() }?.let { drawRing(context, manager, it) }
+    refreshDrawn(context, manager)
 }
 
 /**

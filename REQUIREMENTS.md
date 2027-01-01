@@ -66,3 +66,4 @@ Manual cash entry, salary-day month, PhonePe statements, SMS, bank linking, inve
 - What a friend owes is sent as a picture of a paper bill listing each item, with the total. (done in 0.4.9)
 - Fixes, cross-links, quieter Home, three widgets, trip budget alerts and a shareable crash log. (done in 0.4.9;
   loan balances only show the EMIs paid since they were set, and a LICENSE is still to be chosen)
+- More widgets, including richer ones that could be for a paid version later (nothing is locked now). (done in 0.4.12)
