@@ -2,10 +2,10 @@
 
 <h1 align="center">Sift</h1>
 
-<p align="center">An Android expense tracker that reads your bank statement PDFs. No SMS or account access:<br>
-you add a statement, Sift does the rest on your phone.</p>
+<p align="center">An Android expense tracker built from your statement PDFs: bank, credit card and Google Pay.<br>
+No SMS access, no bank login. Add a statement and Sift sorts it on your phone.</p>
 
-<p align="center"><a href="https://jithintm.github.io/sift/"><b>Preview</b></a> · <a href="https://github.com/jithintm/sift/releases/latest"><b>Download</b></a></p>
+<p align="center"><a href="https://jithintm.github.io/sift/"><b>Preview</b></a> · <a href="https://jithintm.github.io/sift/"><b>Download</b></a></p>
 
 <p align="center">
 <img src="docs/home.png" alt="Home" width="200"> <img src="docs/spends.png" alt="Transactions" width="200">
@@ -13,14 +13,32 @@ you add a statement, Sift does the rest on your phone.</p>
 </p>
 <p align="center"><sub>Screenshots show made-up data.</sub></p>
 
-- Savings statements from HDFC, SBI, IDFC FIRST and Federal (HDFC is the one checked against a real statement).
-- HDFC credit card statements, with refunds matched and the bill payment not counted twice.
-- Google Pay statements, for the UPI Lite and card payments no bank lists one by one.
-- Categories, budgets, repeating bills, trips, splits (equally, by percent or by amount) and loans.
+## What it reads
+
+| Statement | Notes |
+| --- | --- |
+| HDFC savings | Checked against a real statement |
+| SBI, IDFC FIRST, Federal savings | Checked only on made-up statements so far |
+| HDFC credit card | Refunds are matched, and the bill paid from your bank is not counted twice |
+| Google Pay | UPI Lite and card payments, which no bank lists one by one, and payment times |
+
+Overlapping statements are fine: a payment already saved is not added again.
+
+## What you get
+
+- Automatic categories and tags, with a quick review for the ones it isn't sure about.
+- Calendar, date filters, search, cash flow and yearly recap.
+- Budgets, repeating bills with reminders, and trips or events with their own totals.
+- Splits (equally, by percent or by amount) and loans, with who owes you what.
+- Several accounts and profiles, dark mode, colour themes, app lock and a home screen widget.
+- Password-locked backups and CSV export.
 - Optional end-to-end encrypted sync across your phones, and profiles shared with a partner.
 
-Install the APK from [Releases](https://github.com/jithintm/sift/releases/latest). Later versions are
-offered inside the app.
+## Install
+
+Get the APK from the [preview page](https://jithintm.github.io/sift/) or
+[Releases](https://github.com/jithintm/sift/releases). It needs Android 10 or later. Newer versions are
+offered inside the app, with a notification.
 
 ## Update channels
 
