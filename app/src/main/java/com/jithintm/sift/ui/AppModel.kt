@@ -94,6 +94,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var view by mutableStateOf(library.view(viewId, prefs.categoryOrder))
         private set
     var account by mutableStateOf<String?>(null)
+    var adding by mutableStateOf(false)
     var homeOrder by mutableStateOf(prefs.homeOrder)
         private set
     var homeHidden by mutableStateOf(prefs.homeHidden)

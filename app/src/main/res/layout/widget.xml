@@ -1,8 +1,11 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:gravity="center_vertical" android:background="@drawable/widget_back_0" android:padding="16dp">
-    <TextView android:id="@+id/month" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#111614" android:textSize="12sp" android:textStyle="bold" android:text="Sift" />
-    <TextView android:id="@+id/spent" android:text="Your spending" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#111614" android:textSize="28sp" android:fontFamily="sans-serif-medium" android:textStyle="bold" android:maxLines="1" />
-    <ProgressBar android:id="@+id/bar" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="8dp" android:layout_marginTop="4dp" android:layout_marginBottom="6dp" android:progressDrawable="@drawable/widget_bar" android:visibility="gone" />
-    <TextView android:id="@+id/detail" android:text="Month, budget left and next bill" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#CC111614" android:textSize="12sp" />
+    android:orientation="vertical" android:background="@drawable/widget_back_0" android:padding="16dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+        <TextView android:id="@+id/month" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:textColor="#111614" android:textSize="13sp" android:textStyle="bold" android:maxLines="1" android:text="Spent this month" />
+        <ImageView android:id="@+id/add" android:layout_width="36dp" android:layout_height="36dp" android:src="@drawable/widget_add" android:contentDescription="Add a statement" />
+    </LinearLayout>
+    <TextView android:id="@+id/spent" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#111614" android:textSize="32sp" android:fontFamily="sans-serif-medium" android:textStyle="bold" android:maxLines="1" android:includeFontPadding="false" android:text="₹—" />
+    <TextView android:id="@+id/detail" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:textColor="#B3111614" android:textSize="12sp" android:maxLines="2" android:text="Budget left and next bill" />
+    <ImageView android:id="@+id/chart" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="8dp" android:scaleType="fitEnd" android:src="@drawable/widget_sample" android:contentDescription="Spending over the last six months" />
 </LinearLayout>

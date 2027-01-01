@@ -134,6 +134,8 @@ class MainActivity : ComponentActivity() {
             else -> null
         }
         uri?.let { model.read(it) }
+        // The + on the home screen widget.
+        if (intent.action == com.jithintm.sift.extras.ADD_STATEMENT) model.adding = true
     }
 }
 
@@ -181,6 +183,7 @@ fun Root(model: AppModel, applyWindowFlags: () -> Unit) {
     (model.importing as? ImportState.Wallet)?.let { WalletPreview(model, it); return }
     (model.importing as? ImportState.Card)?.let { CardPreview(model, it); return }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { model.read(it) } }
+    LaunchedEffect(model.adding) { if (model.adding) { model.adding = false; pick.launch(arrayOf("application/pdf")) } }
     val screen = model.stack.last()
     val snackbar = remember { SnackbarHostState() }
     // Keeps each screen's picked date, filters and scroll position while another is on top.

@@ -1,5 +1,13 @@
 package com.jithintm.sift.extras
 
+import com.jithintm.sift.ui.palettes
+import androidx.compose.ui.graphics.toArgb
+import android.util.SizeF
+import android.os.Build
+import android.graphics.Paint
+import android.graphics.Canvas
+import android.graphics.Bitmap
+import android.content.res.Configuration
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -34,36 +42,76 @@ private fun load(context: Context): Pair<Prefs, View> {
 
 private fun openApp(context: Context) = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
 
+const val ADD_STATEMENT = "com.jithintm.sift.ADD"
+
 private fun draw(context: Context, manager: AppWidgetManager, ids: IntArray) {
     val (prefs, view) = load(context)
-    val remote = RemoteViews(context.packageName, R.layout.widget)
-    val end = view.coverage.end
-    remote.setInt(R.id.widget, "setBackgroundResource",
-        listOf(R.drawable.widget_back_0, R.drawable.widget_back_1, R.drawable.widget_back_2, R.drawable.widget_back_3)[prefs.palette.coerceIn(0, 3)])
-    remote.setViewVisibility(R.id.bar, android.view.View.GONE)
-    // With app lock on, amounts must not be readable from the home screen.
-    if (prefs.lock || end == null) {
-        remote.setTextViewText(R.id.month, "Sift")
-        remote.setTextViewText(R.id.spent, if (prefs.lock) "Locked" else "No statements")
-        remote.setTextViewText(R.id.detail, "Tap to open")
-    } else {
-        val month = YearMonth.from(end)
-        val totals = Insights.totals(view.items, view.coverage, month)
-        val next = (0L..1L).flatMap { Insights.bills(view.recurring, view.coverage, month.plusMonths(it), LocalDate.now()) }.firstOrNull { it.due == Due.UPCOMING }
-        remote.setTextViewText(R.id.month, "Spent in " + month.month.name.lowercase().replaceFirstChar(Char::uppercase))
-        remote.setTextViewText(R.id.spent, rupees(totals.spent))
-        view.limit("Total", month)?.takeIf { it > 0 }?.let { limit ->
-            remote.setViewVisibility(R.id.bar, android.view.View.VISIBLE)
-            remote.setProgressBar(R.id.bar, 1000, (totals.budgeted * 1000 / limit).coerceIn(0, 1000).toInt(), false)
+    val dark = prefs.dark == "dark" || (prefs.dark == "system" &&
+        context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES)
+    val palette = prefs.palette.coerceIn(palettes.indices)
+    val ink = if (dark) 0xFFECEFEE.toInt() else 0xFF111614.toInt()
+    val bar = if (dark) palettes[palette].hero.toArgb() else ink
+
+    // A short widget has room for the figure only; a taller one shows the months behind it too.
+    fun views(tall: Boolean): RemoteViews {
+        val remote = RemoteViews(context.packageName, R.layout.widget)
+        remote.setInt(R.id.widget, "setBackgroundResource", if (dark) R.drawable.widget_back_dark
+            else listOf(R.drawable.widget_back_0, R.drawable.widget_back_1, R.drawable.widget_back_2, R.drawable.widget_back_3)[palette])
+        remote.setImageViewResource(R.id.add, if (dark) R.drawable.widget_add_dark else R.drawable.widget_add)
+        listOf(R.id.month, R.id.spent).forEach { remote.setTextColor(it, ink) }
+        remote.setTextColor(R.id.detail, ink and 0x00FFFFFF or 0xB3000000.toInt())
+        remote.setViewVisibility(R.id.chart, android.view.View.GONE)
+        val end = view.coverage.end
+        // With app lock on, amounts must not be readable from the home screen.
+        if (prefs.lock || end == null) {
+            remote.setTextViewText(R.id.month, "Sift")
+            remote.setTextViewText(R.id.spent, if (prefs.lock) "Locked" else "No statements")
+            remote.setTextViewText(R.id.detail, if (prefs.lock) "Tap to open" else "Tap + to add one")
+        } else {
+            val month = YearMonth.from(end)
+            val totals = Insights.totals(view.items, view.coverage, month)
+            val next = (0L..1L).flatMap { Insights.bills(view.recurring, view.coverage, month.plusMonths(it), LocalDate.now()) }.firstOrNull { it.due == Due.UPCOMING }
+            remote.setTextViewText(R.id.month, "Spent in " + month.month.name.lowercase().replaceFirstChar(Char::uppercase))
+            remote.setTextViewText(R.id.spent, rupees(totals.spent))
+            val budget = view.limit("Total", month)?.let { if (it >= totals.budgeted) "${rupees(it - totals.budgeted)} left of ${rupees(it)}" else "${rupees(totals.budgeted - it)} over budget" }
+            remote.setTextViewText(R.id.detail, listOfNotNull(
+                budget,
+                next?.let { "Next: ${it.payee} ${rupees(it.amount)} on ${it.date.dayOfMonth}/${it.date.monthValue}" },
+                "Up to ${end.dayOfMonth}/${end.monthValue}/${end.year}",
+            ).take(2).joinToString("\n"))
+            if (tall) {
+                val months = (5L downTo 0L).map { month.minusMonths(it) }
+                val spent = months.map { if (view.coverage.month(it) == Cover.NONE) null else Insights.totals(view.items, view.coverage, it).spent }
+                remote.setImageViewBitmap(R.id.chart, bars(months, spent, bar, ink))
+                remote.setViewVisibility(R.id.chart, android.view.View.VISIBLE)
+            }
         }
-        remote.setTextViewText(R.id.detail, listOfNotNull(
-            view.limit("Total", month)?.let { if (it >= totals.budgeted) "${rupees(it - totals.budgeted)} left in budget" else "${rupees(totals.budgeted - it)} over budget" },
-            next?.let { "Next: ${it.payee} ${rupees(it.amount)} on ${it.date.dayOfMonth}/${it.date.monthValue}" },
-            "Data up to ${end.dayOfMonth}/${end.monthValue}/${end.year}",
-        ).joinToString("\n"))
+        remote.setOnClickPendingIntent(R.id.widget, openApp(context))
+        remote.setOnClickPendingIntent(R.id.add, PendingIntent.getActivity(context, 2,
+            Intent(context, MainActivity::class.java).setAction(ADD_STATEMENT), PendingIntent.FLAG_IMMUTABLE))
+        return remote
     }
-    remote.setOnClickPendingIntent(R.id.widget, openApp(context))
+    val remote = if (Build.VERSION.SDK_INT >= 31) RemoteViews(mapOf(SizeF(110f, 90f) to views(false), SizeF(160f, 170f) to views(true))) else views(true)
     manager.updateAppWidget(ids, remote)
+}
+
+/** Six rounded bars, the latest in full colour. A month without a statement is only a dot. */
+private fun bars(months: List<YearMonth>, spent: List<Long?>, colour: Int, ink: Int): Bitmap {
+    val bitmap = Bitmap.createBitmap(600, 240, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 26f; textAlign = Paint.Align.CENTER }
+    val most = spent.maxOf { it ?: 0L }.coerceAtLeast(1)
+    val slot = 600f / months.size
+    months.forEachIndexed { i, m ->
+        val x = slot * i + slot / 2
+        paint.color = if (i == months.lastIndex) colour else colour and 0x00FFFFFF or 0x40000000
+        val value = spent[i]
+        if (value == null) canvas.drawCircle(x, 190f, 6f, paint)
+        else canvas.drawRoundRect(x - 34f, 196f - (180f * value / most).coerceAtLeast(20f), x + 34f, 196f, 20f, 20f, paint)
+        paint.color = ink and 0x00FFFFFF or 0x99000000.toInt()
+        canvas.drawText(m.month.name.take(3).lowercase().replaceFirstChar(Char::uppercase), x, 232f, paint)
+    }
+    return bitmap
 }
 
 class SpendWidget : AppWidgetProvider() {
