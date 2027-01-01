@@ -1,7 +1,17 @@
-# Sift
+<p align="center"><img src="docs/logo.png" alt="Sift" width="120"></p>
 
-An Android expense tracker that reads your bank statement PDFs. No SMS or account access: you add a
-statement, Sift does the rest on your phone.
+<h1 align="center">Sift</h1>
+
+<p align="center">An Android expense tracker that reads your bank statement PDFs. No SMS or account access:<br>
+you add a statement, Sift does the rest on your phone.</p>
+
+<p align="center"><a href="https://jithintm.github.io/sift/"><b>Preview</b></a> · <a href="https://github.com/jithintm/sift/releases/latest"><b>Download</b></a></p>
+
+<p align="center">
+<img src="docs/home.png" alt="Home" width="200"> <img src="docs/spends.png" alt="Transactions" width="200">
+<img src="docs/calendar.png" alt="Calendar" width="200"> <img src="docs/insights.png" alt="Insights" width="200">
+</p>
+<p align="center"><sub>Screenshots show made-up data.</sub></p>
 
 - Savings statements from HDFC, SBI, IDFC FIRST and Federal (HDFC is the one checked against a real statement).
 - Google Pay statements, for the UPI Lite payments no bank lists.
@@ -10,6 +20,15 @@ statement, Sift does the rest on your phone.
 
 Install the APK from [Releases](https://github.com/jithintm/sift/releases/latest). Later versions are
 offered inside the app.
+
+## Update channels
+
+Settings → About picks **Stable** (default) or **Beta**. Every new build is first published as a GitHub
+pre-release, which only Beta phones see. Once it has held up, the same release is marked as a normal one and
+everyone gets the same APK.
+
+To publish: raise `versionCode` and `versionName` (plain numbers, never a `-beta` suffix), build, and create a
+release tagged `v<versionName>` with the APK and **Set as a pre-release** ticked. To promote it, untick that box.
 
 ## Privacy
 

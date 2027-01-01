@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sift: expenses from your bank statements</title>
+<meta name="description" content="An Android expense tracker that reads your bank and Google Pay statement PDFs, on your phone.">
+<link rel="icon" href="logo.svg">
+<style>
+  :root { --bg:#f3f5f4; --wash:#d8f1e4; --card:#fff; --ink:#111614; --soft:#56605c; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0f1311; --wash:#15271f; --card:#1a201d; --ink:#eef3f0; --soft:#a3aea9; } }
+  * { box-sizing:border-box; margin:0; }
+  body { font:17px/1.55 system-ui, sans-serif; color:var(--ink); background:linear-gradient(var(--wash), var(--bg) 520px) var(--bg); }
+  main { max-width:960px; margin:0 auto; padding:56px 20px 72px; text-align:center; }
+  h1 { font-size:clamp(30px,6vw,46px); line-height:1.15; margin:20px auto 12px; max-width:16em; }
+  p { color:var(--soft); max-width:34em; margin:0 auto; }
+  .get { display:inline-block; margin:28px 0 10px; padding:15px 30px; border-radius:40px; background:var(--ink); color:var(--bg); font-weight:700; text-decoration:none; }
+  .shots { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:18px; margin:40px 0; }
+  figure img { width:100%; border-radius:28px; box-shadow:0 12px 32px #0002; display:block; }
+  figcaption { color:var(--soft); font-size:14px; margin-top:10px; }
+  ul { list-style:none; padding:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px; text-align:left; }
+  li { background:var(--card); border-radius:20px; padding:18px; color:var(--soft); }
+  li b { display:block; color:var(--ink); }
+  footer { margin-top:40px; font-size:14px; } footer a { color:inherit; }
+</style>
+<main>
+  <img src="logo.svg" alt="" width="88" height="88">
+  <h1>Your bank statement, turned into a clear picture of your spending</h1>
+  <p>Add a PDF. Sift sorts it on your phone. No SMS access, no bank login.</p>
+  <a class="get" href="https://github.com/jithintm/sift/releases/latest">Download for Android</a>
+  <p>Android 10 or later. Updates arrive inside the app.</p>
+  <div class="shots">
+    <figure><img src="home.png" alt="Home screen with total balance and this month's spending"><figcaption>Home</figcaption></figure>
+    <figure><img src="spends.png" alt="List of transactions with categories"><figcaption>Every payment, categorised</figcaption></figure>
+    <figure><img src="calendar.png" alt="Calendar with spending per day"><figcaption>Day by day</figcaption></figure>
+    <figure><img src="insights.png" alt="Cash flow by month"><figcaption>Where it went</figcaption></figure>
+  </div>
+  <ul>
+    <li><b>Statements, not permissions</b>HDFC, SBI, IDFC FIRST and Federal savings, plus Google Pay for UPI Lite.</li>
+    <li><b>Overlaps handled</b>Upload the same dates twice and nothing is counted twice.</li>
+    <li><b>Budgets, bills and splits</b>Repeating payments, trips, loans and who owes you.</li>
+    <li><b>Private by default</b>PDFs and passwords never leave the phone. Sync is optional and end-to-end encrypted.</li>
+  </ul>
+  <footer><p>Screenshots show made-up data. <a href="https://github.com/jithintm/sift">Source on GitHub</a></p></footer>
+</main>
+</html>

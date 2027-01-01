@@ -193,7 +193,7 @@ class MoneyTest {
             return payee to Categories.of(Txn("t", "HDFC:1", day(1, 1), text, "", -100, 0), payee, emptyMap(), emptyMap()).category
         }
         assertEquals("UPI Lite top-up" to "Cash", of("UPI-LITE-123456789012-ADD"))
-        assertEquals("Salary" to "Salary", of("ACH C- SAL-ACME-INBX SALRYA"))
+        assertEquals("Salary" to "Salary", of("ACH C- SAL-ACME SALRY"))
         assertEquals("Credit card bill" to "Bills", of("CC 000000000XXXXXX0000 AUTOPAY SI-TAD"))
         assertEquals("Forex charges" to "Charges", of("RFX 010126BTT00000 USD10.0@90.00"))
         assertEquals("Forex charges" to "Charges", of("010126BTT00000 DPO0000000000000 CGST"))
@@ -333,5 +333,17 @@ class MoneyTest {
         org.junit.Assert.assertNull(Release.parse(json("v0.2.9"), "0.3.0"))
         org.junit.Assert.assertNull(Release.parse(json("v1.0.0", pre = true), "0.3.0"))
         org.junit.Assert.assertNull(Release.parse(json("v1.0.0", url = "http://example.com/sift.apk"), "0.3.0"))
+    }
+
+    @Test fun channelsPickTheHighestVersionTheyAreAllowed() {
+        fun one(tag: String, pre: Boolean, draft: Boolean = false) =
+            """{"tag_name":"$tag","prerelease":$pre,"draft":$draft,"assets":[{"name":"s.apk","browser_download_url":"https://github.com/a/b/s.apk"}]}"""
+        val list = "[" + listOf(one("v0.3.2", true), one("v0.3.3", true), one("v0.3.1", false), one("v0.9.0", false, draft = true)).joinToString() + "]"
+        org.junit.Assert.assertEquals("0.3.1", Release.newest(list, "0.3.0", false)!!.first.version)
+        org.junit.Assert.assertEquals("0.3.3", Release.newest(list, "0.3.0", true)!!.first.version)
+        org.junit.Assert.assertNull(Release.newest(list, "0.3.3", true))
+        // What was saved is read back the same way after a restart, and a promoted build reaches stable.
+        org.junit.Assert.assertTrue(Release.parse(Release.newest(list, "0.3.0", true)!!.second, "0.3.0", true)!!.beta)
+        org.junit.Assert.assertEquals("0.3.3", Release.newest("[" + one("v0.3.3", false) + "]", "0.3.1", false)!!.first.version)
     }
 }

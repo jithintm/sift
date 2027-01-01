@@ -21,7 +21,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
-const val RELEASES = "https://api.github.com/repos/jithintm/sift/releases/latest"
+const val RELEASES = "https://api.github.com/repos/jithintm/sift/releases?per_page=30"
 
 /** Looks for a newer Sift on GitHub, downloads it and hands it to Android to install. */
 class AppUpdater(private val context: Context, private val prefs: Prefs) {
@@ -32,8 +32,27 @@ class AppUpdater(private val context: Context, private val prefs: Prefs) {
         data class Failed(val why: String) : Step
     }
 
-    var release by mutableStateOf<Release?>(null)
+    /** The trial build is for testing against local emulators and never updates itself. */
+    val enabled = BuildConfig.EMULATOR_HOST.isEmpty()
+    var beta by mutableStateOf(prefs.betaUpdates)
         private set
+    var release by mutableStateOf(found())
+        private set
+
+    private fun found(): Release? = try {
+        prefs.foundRelease.takeIf { enabled && it.isNotEmpty() }?.let { Release.parse(it, BuildConfig.VERSION_NAME, prefs.betaUpdates) }
+    } catch (e: org.json.JSONException) {
+        null
+    }
+
+    fun channel(on: Boolean) {
+        beta = on
+        prefs.betaUpdates = on
+        prefs.foundRelease = ""
+        prefs.checkedAt = 0
+        release = null
+        step = Step.Idle
+    }
     var checking by mutableStateOf(false)
         private set
     var step by mutableStateOf<Step>(Step.Idle)
@@ -49,19 +68,24 @@ class AppUpdater(private val context: Context, private val prefs: Prefs) {
 
     /** Twice a day on its own; [asked] checks now and says what went wrong. */
     suspend fun check(asked: Boolean = false): String? {
+        if (!enabled) return "Updates are off in test builds."
         if (!asked && System.currentTimeMillis() - prefs.checkedAt < 12 * 3600_000L) return null
         checking = true
         try {
-            release = withContext(Dispatchers.IO) {
+            val channel = beta
+            val got = withContext(Dispatchers.IO) {
                 val c = open(RELEASES)
                 try {
                     // No release yet is not an error.
                     if (c.responseCode == 404) null
-                    else Release.parse(c.inputStream.bufferedReader().readText(), BuildConfig.VERSION_NAME)
+                    else Release.newest(c.inputStream.bufferedReader().readText(), BuildConfig.VERSION_NAME, channel)
                 } finally {
                     c.disconnect()
                 }
             }
+            if (channel != beta) return null
+            release = got?.first
+            prefs.foundRelease = got?.second.orEmpty()
             prefs.checkedAt = System.currentTimeMillis()
             if (asked) {
                 later = ""

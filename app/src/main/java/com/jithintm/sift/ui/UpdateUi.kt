@@ -19,10 +19,10 @@ fun UpdateCard(model: AppModel) {
     Box16(onClick = { open = true }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Sift ${release.version} is ready", fontWeight = FontWeight.Bold)
+                Text("Sift ${release.version}${if (release.beta) " beta" else ""} is ready", fontWeight = FontWeight.Bold)
                 Note("See what's new and update")
             }
-            Pill({ open = true }) { Text("Update") }
+            Button({ open = true }) { Text("Update") }
         }
     }
     if (open) UpdateSheet(model) { open = false }
@@ -35,7 +35,7 @@ fun UpdateSheet(model: AppModel, close: () -> Unit) {
     val release = updater.release ?: return
     val step = updater.step
     val busy = step is AppUpdater.Step.Downloading || step == AppUpdater.Step.Installing
-    Panel("Sift ${release.version}", close) {
+    Panel("Sift ${release.version}${if (release.beta) " beta" else ""}", close) {
         Note("You have ${BuildConfig.VERSION_NAME} · %.1f MB download · your data stays".format(release.size / 1e6))
         if (release.notes.isNotEmpty()) Text(release.notes)
         Spacer(Modifier.height(8.dp))
@@ -44,6 +44,7 @@ fun UpdateSheet(model: AppModel, close: () -> Unit) {
             Text("Downloading ${(step.done * 100).toInt()}%", fontWeight = FontWeight.SemiBold)
         }
         if (step is AppUpdater.Step.Failed) Note(step.why, bad)
+        Note("Sift closes once the update is installed. Open it again.")
         Button({ model.install() }, Modifier.fillMaxWidth().height(56.dp), enabled = !busy) {
             Text(when (step) { is AppUpdater.Step.Downloading -> "Downloading"; AppUpdater.Step.Installing -> "Installing"; is AppUpdater.Step.Failed -> "Try again"; else -> "Update now" })
         }
@@ -51,18 +52,26 @@ fun UpdateSheet(model: AppModel, close: () -> Unit) {
     }
 }
 
-/** The version row in Settings. */
+/** About, in Settings: the version, a check for updates and which builds to get. */
 @Composable
 fun VersionCard(model: AppModel) {
     val updater = model.updater
     val scope = rememberCoroutineScope()
     var said by remember { mutableStateOf<String?>(null) }
     var open by remember { mutableStateOf(false) }
+    // A tap always asks GitHub again, and opens the sheet when there is something newer.
+    fun look() = scope.launch { said = updater.check(asked = true); if (updater.release != null) open = true }
     Box16 {
         Label("About")
-        Option("Sift ${BuildConfig.VERSION_NAME}", {
-            if (updater.release != null) open = true else scope.launch { said = updater.check(asked = true); if (updater.release != null) open = true }
-        }, sub = if (updater.checking) "Checking…" else updater.release?.let { "${it.version} is ready to install" } ?: said ?: "Tap to check for updates", enabled = !updater.checking)
+        Option("Check for updates", { look() }, enabled = !updater.checking, sub = "Sift ${BuildConfig.VERSION_NAME} · " +
+            if (updater.checking) "checking…" else updater.release?.let { "${it.version} is ready" } ?: said ?: "tap to check")
+        Label("Update channel")
+        Chips {
+            Choice("Stable", !updater.beta) { updater.channel(false); look() }
+            Choice("Beta", updater.beta) { updater.channel(true); look() }
+        }
+        Note(if (updater.beta) "New builds reach you first and may have rough edges. Switching back keeps this version until a newer stable one is out."
+            else "Only versions that have been tried first.")
     }
     if (open) UpdateSheet(model) { open = false }
 }

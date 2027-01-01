@@ -26,6 +26,9 @@ class Prefs(context: Context) {
     var account: String get() = p.getString("account", "")!!; set(v) = p.edit().putString("account", v).apply()
     var checkedAt: Long get() = p.getLong("checkedAt", 0); set(v) = p.edit().putLong("checkedAt", v).apply()
     var skippedVersion: String get() = p.getString("skippedVersion", "")!!; set(v) = p.edit().putString("skippedVersion", v).apply()
+    var betaUpdates: Boolean get() = p.getBoolean("betaUpdates", false); set(v) = p.edit().putBoolean("betaUpdates", v).apply()
+    /** The newer release last found, so that it is still offered after a restart. */
+    var foundRelease: String get() = p.getString("foundRelease", "")!!; set(v) = p.edit().putString("foundRelease", v).apply()
     var view: String get() = p.getString("view", "") ?: ""; set(v) = p.edit().putString("view", v).apply()
     var dark: String get() = p.getString("dark", "system") ?: "system"; set(v) = p.edit().putString("dark", v).apply()
     var palette: Int get() = p.getInt("palette", 0); set(v) = p.edit().putInt("palette", v).apply()
