@@ -3,6 +3,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sift: expenses from your bank statements</title>
+<meta property="og:title" content="Sift">
+<meta property="og:description" content="Your bank statements, as a clean expense tracker.">
+<meta property="og:image" content="https://jithintm.github.io/sift/social.png">
+<meta property="og:url" content="https://jithintm.github.io/sift/">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="description" content="An Android expense tracker that reads your bank and Google Pay statement PDFs, on your phone.">
 <link rel="icon" href="logo.svg">
 <style>
@@ -26,7 +31,8 @@
   <img src="logo.svg" alt="" width="88" height="88">
   <h1>Your bank statement, turned into a clear picture of your spending</h1>
   <p>Add a PDF. Sift sorts it on your phone. No SMS access, no bank login.</p>
-  <a class="get" href="https://github.com/jithintm/sift/releases/latest">Download for Android</a>
+  <a class="get" id="get" href="https://github.com/jithintm/sift/releases/latest">Download for Android</a>
+  <p id="beta" hidden><a href="">Try the beta</a></p>
   <p>Android 10 or later. Updates arrive inside the app.</p>
   <div class="shots">
     <figure><img src="home.png" alt="Home screen with total balance and this month's spending"><figcaption>Home</figcaption></figure>
@@ -35,11 +41,30 @@
     <figure><img src="insights.png" alt="Cash flow by month"><figcaption>Where it went</figcaption></figure>
   </div>
   <ul>
-    <li><b>Statements, not permissions</b>HDFC, SBI, IDFC FIRST and Federal savings, plus HDFC credit cards, and Google Pay for UPI Lite.</li>
+    <li><b>Statements, not permissions</b>HDFC, SBI, IDFC FIRST and Federal savings, plus HDFC credit cards and Google Pay (UPI Lite and card payments).</li>
     <li><b>Overlaps handled</b>Upload the same dates twice and nothing is counted twice.</li>
-    <li><b>Budgets, bills and splits</b>Repeating payments, trips, loans and who owes you.</li>
+    <li><b>Budgets, bills and splits</b>Repeating payments, trips, splits by amount or percent, and who owes you.</li>
     <li><b>Private by default</b>PDFs and passwords never leave the phone. Sync is optional and end-to-end encrypted.</li>
   </ul>
   <footer><p>Screenshots show made-up data. <a href="https://github.com/jithintm/sift">Source on GitHub</a></p></footer>
 </main>
+<script>
+// Point the buttons at the APK itself. Without this they open the releases page.
+fetch('https://api.github.com/repos/jithintm/sift/releases?per_page=30').then(r => r.json()).then(list => {
+  const apk = r => r && r.assets.find(a => a.name.endsWith('.apk'));
+  const out = list.filter(r => !r.draft && apk(r)).sort((a, b) => b.tag_name.localeCompare(a.tag_name, undefined, { numeric: true }));
+  const stable = out.find(r => !r.prerelease);
+  if (stable) {
+    const get = document.getElementById('get');
+    get.href = apk(stable).browser_download_url;
+    get.textContent = 'Download for Android · ' + stable.tag_name.slice(1);
+  }
+  if (out[0] && out[0] !== stable) {
+    const beta = document.getElementById('beta');
+    beta.firstChild.href = apk(out[0]).browser_download_url;
+    beta.firstChild.textContent = 'Or try the ' + out[0].tag_name.slice(1) + ' beta';
+    beta.hidden = false;
+  }
+}).catch(() => {});
+</script>
 </html>
