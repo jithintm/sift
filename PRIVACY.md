@@ -23,7 +23,7 @@ Sift includes no analytics, advertising or crash-reporting services.
 
 - **Internet**: updates and optional sync.
 - **Biometrics**: the app lock uses your fingerprint or phone PIN.
-- **Notifications**: bill reminders, budget and double charge alerts, monthly splits, and the always-on summary if you turn it on. The summary hides amounts on the lock screen.
+- **Notifications**: bill reminders, budget and double charge alerts, monthly splits, and the always-on summary if you turn it on. The summary is not shown on the lock screen.
 - **Run at startup**: restores bill reminders and the summary notification after the phone restarts.
 - **Install apps**: lets you install an update you downloaded. Android asks you to confirm.
 

@@ -33,6 +33,16 @@ class DoubleChargeTest {
         assertTrue("old", found(paid("a", date = on.minusDays(90)), paid("b", date = on.minusDays(90))).isEmpty())
     }
 
+    private val monthly = listOf(Recurring("Swiggy", "HDFC:1", 380_00, 380_00, Every.MONTH, on, listOf(on.minusMonths(2), on.minusMonths(1), on), false))
+
+    @Test fun aSubscriptionDoubledOnceStillCounts() = assertEquals(1, found(paid("a"), paid("b"), recurring = monthly).size)
+
+    @Test fun aBillThatAlwaysComesInPairsIsLeftAlone() {
+        val before = on.minusMonths(1)
+        val all = listOf(paid("a"), paid("b"), paid("c", date = before), paid("d", date = before))
+        assertTrue(Doubles.find(all, monthly, emptySet(), LocalDate.MIN).isEmpty())
+    }
+
     @Test fun minutesApartStillCounts() = assertEquals(1, found(paid("a", time = 600), paid("b", time = 603)).size)
 }
 

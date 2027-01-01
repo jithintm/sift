@@ -59,7 +59,11 @@ fun SendBill(model: AppModel, debt: Debt, close: () -> Unit) {
     fun choosePhoto() = pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
 
     Sheet("Bill for ${debt.person}", "Share", ready != null, {
-        ready?.let { context.startActivity(billIntent(context, debt, pay!!, it.bitmap)); close() }
+        ready?.let {
+            // Saved only now: while it is being typed, a shorter ID already looks like one.
+            if (asking && id.isNotEmpty()) prefs.upiId = id
+            context.startActivity(billIntent(context, debt, pay!!, it.bitmap)); close()
+        }
     }, close) {
         Column(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.62f).dp).verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
             ready?.let {
@@ -67,7 +71,7 @@ fun SendBill(model: AppModel, debt: Debt, close: () -> Unit) {
             } ?: Box(Modifier.fillMaxWidth().height(300.dp), Alignment.Center) { if (pay == null) Note("Type an amount to see the bill.") else CircularProgressIndicator() }
             OutlinedTextField(typed, { typed = it }, Modifier.fillMaxWidth(), label = { Text("Amount to ask for") }, prefix = { Text("₹") },
                 singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-            if (asking) OutlinedTextField(upi, { upi = it; if (Regex("[A-Za-z0-9._-]{2,}@[A-Za-z][A-Za-z0-9.-]+").matches(it.trim())) prefs.upiId = it.trim() },
+            if (asking) OutlinedTextField(upi, { upi = it },
                 Modifier.fillMaxWidth(), label = { Text("Your UPI ID, to add a QR code") }, singleLine = true)
             if (id.isNotEmpty()) {
                 Note("Dots")
@@ -84,7 +88,7 @@ fun SendBill(model: AppModel, debt: Debt, close: () -> Unit) {
                     if (style.fill.photo) Soft("Change photo", { wanted = style.fill; choosePhoto() })
                 }
                 if (ready?.plain == true) Note("That look could not be scanned reliably, so the plain code is used.")
-                if ((amount ?: 0) > Upi.PICTURE_CAP) Note("Some UPI apps limit payments from a saved QR picture to ₹2,000. For more, your friend can use the link in the message or your UPI ID.")
+                if ((amount ?: 0) > Upi.PICTURE_CAP) Note("Some UPI apps limit payments from a saved QR picture to ₹2,000. For more, your friend can type your UPI ID instead.")
             }
         }
     }

@@ -15,17 +15,20 @@ private val short = DateTimeFormatter.ofPattern("d MMM")
 
 private fun notices(context: Context, channel: String, name: String, importance: Int = NotificationManager.IMPORTANCE_DEFAULT) =
     context.getSystemService(NotificationManager::class.java)
-        .also { it.createNotificationChannel(NotificationChannel(channel, name, importance)) }
+        .also { it.createNotificationChannel(NotificationChannel(channel, name, importance).apply {
+            if (channel == "pinned") lockscreenVisibility = Notification.VISIBILITY_SECRET
+        }) }
 
-/** What the app still thinks may have been charged twice, among recent payments. */
-fun doubles(view: View, prefs: Prefs, today: LocalDate) = Doubles.find(view.items, view.recurring, prefs.notDoubles, today.minusDays(45))
+/** What the app still thinks may have been charged twice, however long ago. */
+fun doubles(view: View, prefs: Prefs) = Doubles.find(view.items, view.recurring, prefs.notDoubles, LocalDate.MIN)
 
 /** Says once about each likely double charge; several at once make one notification. */
 fun doubleAlerts(context: Context, view: View, prefs: Prefs, today: LocalDate) {
     if (!prefs.doubleAlerts) return
     val manager = notices(context, "doubles", "Double charge alerts")
     if (!manager.areNotificationsEnabled()) return
-    val fresh = doubles(view, prefs, today).filter { it.key !in prefs.doublesSent }
+    // Old ones are listed in the app, but are not news.
+    val fresh = doubles(view, prefs).filter { it.key !in prefs.doublesSent && !it.first.txn.date.isBefore(today.minusDays(45)) }
     if (fresh.isEmpty()) return
     prefs.doublesSent = prefs.doublesSent + fresh.map { it.key }
     val text = if (prefs.lock) "Open the app to see it." else
@@ -55,8 +58,6 @@ fun pinned(context: Context) {
     if (!Prefs(context).pinned || !manager.areNotificationsEnabled()) { manager.cancel(7); return }
     val (prefs, view) = load(context)
     val end = view.coverage.end
-    // Never amounts on a locked screen, with or without app lock.
-    val hidden = Notification.Builder(context, "pinned").setSmallIcon(R.drawable.ic_stat).setContentTitle("Sift").setContentText("Unlock to see it").build()
     val (title, text) = when {
         prefs.lock -> "Sift" to "Locked · tap to open"
         end == null -> "Sift" to "Add a statement to see your spending"
@@ -69,6 +70,8 @@ fun pinned(context: Context) {
         }
     }
     manager.notify(7, Notification.Builder(context, "pinned").setSmallIcon(R.drawable.ic_stat).setContentTitle(title).setContentText(text)
-        .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false).setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(hidden)
+        .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
+        // Kept off the lock screen altogether: "private" still shows amounts on phones set to show everything.
+        .setVisibility(Notification.VISIBILITY_SECRET)
         .setContentIntent(openApp(context, OpenTo.HOME, 42)).build())
 }

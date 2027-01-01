@@ -67,7 +67,7 @@ fun DetailScreen(model: AppModel, screen: Screen.Detail) {
                 Note(t.narration)
                 if (t.ref.isNotEmpty()) Note("Ref ${t.ref}")
             }
-            val charged = remember(model.view, model.notDoubles) { com.jithintm.sift.extras.doubles(model.view, model.prefs, model.today()) }
+            val charged = remember(model.view, model.notDoubles) { com.jithintm.sift.extras.doubles(model.view, model.prefs) }
             charged.firstOrNull { it.first.id == item.id || it.second.id == item.id }?.let { d ->
                 Box16 {
                     Label("Possible double charge")

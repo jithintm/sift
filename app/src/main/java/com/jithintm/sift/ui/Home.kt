@@ -47,7 +47,7 @@ fun HomeScreen(model: AppModel, add: () -> Unit) {
     // Worked out once per change of the data, not on every redraw.
     val dues = remember(view, today) { view.cardDues.filter { !it.paid && !it.date.isBefore(today) } }
     val review = remember(view) { Insights.needsReview(view.items).size }
-    val charged = remember(view, today, model.notDoubles) { com.jithintm.sift.extras.doubles(view, model.prefs, today) }
+    val charged = remember(view, today, model.notDoubles) { com.jithintm.sift.extras.doubles(view, model.prefs) }
     val free = remember(view, today) {
         view.free(today)?.let { Plan.setAside(it, Plan.goalsDue(view.goals, view.items, view.goalOf, today)) }
     }

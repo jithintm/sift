@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.Paint
@@ -43,9 +44,19 @@ fun drawBill(context: Context, debt: Debt, pay: Payment, today: LocalDate): Bill
     val photo = if (pay.style.fill.photo) qrPhoto(context) else null
     val link = if (pay.upi.isEmpty()) "" else Upi.link(pay.upi, pay.name, pay.amount, "Shared expenses")
     val first = paint(context, debt, pay, link, photo, today, pay.style)
-    if (link.isEmpty() || pay.style.plain || readQr(first.first, first.second) == link) return BillImage(first.first, false)
+    if (link.isEmpty() || readsWhenSent(first.first, first.second, link)) return BillImage(first.first, false)
+    if (pay.style.plain) return BillImage(first.first, false)
     first.first.recycle()
     return BillImage(paint(context, debt, pay, link, null, today, QrStyle()).first, true)
+}
+
+/** Chat apps shrink and recompress pictures, so the code is read from a copy treated the same way. */
+private fun readsWhenSent(bill: Bitmap, box: RectF, link: String): Boolean {
+    val scale = minOf(1f, 1600f / maxOf(bill.width, bill.height))
+    val small = Bitmap.createScaledBitmap(bill, (bill.width * scale).toInt(), (bill.height * scale).toInt(), true)
+    val jpeg = java.io.ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, 70, it) }.toByteArray()
+    val sent = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
+    return readQr(sent, RectF(box.left * scale, box.top * scale, box.right * scale, box.bottom * scale)) == link
 }
 
 private fun paint(context: Context, debt: Debt, pay: Payment, link: String, photo: Bitmap?, today: LocalDate, style: QrStyle): Pair<Bitmap, RectF> {
