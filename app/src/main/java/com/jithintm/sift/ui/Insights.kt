@@ -58,6 +58,8 @@ fun InsightsScreen(model: AppModel) {
                     Pill({ model.open(Screen.Recap) }, { Text("Recap") })
                     Pill({ model.open(Screen.Leaks) }, { Text("Leaks") })
                     Pill({ model.open(Screen.Budgets) }, { Text("Budgets") })
+                    Pill({ model.open(Screen.Goals) }, { Text("Goals") })
+                    Pill({ model.open(Screen.WhatIf) }, { Text("What if") })
                     Pill({ model.open(Screen.Trips) }, { Text("Trips") })
                 }
             }
@@ -301,17 +303,20 @@ fun BudgetsScreen(model: AppModel) {
             }
         }
     }
-    editing?.let { name -> BudgetSheet(name, view.budgets[name], name in view.rolls, { limit, roll -> model.setBudget(name, limit, roll) }) { editing = null } }
+    editing?.let { name -> BudgetSheet(model, name, view.budgets[name], name in view.rolls, { limit, roll, share -> model.setBudget(name, limit, roll, share) }) { editing = null } }
 }
 
 /** A month's limit, and whether what is left of it moves on. */
 @Composable
-private fun BudgetSheet(name: String, limit: Long?, rolls: Boolean, save: (Long?, Boolean) -> Unit, close: () -> Unit) {
+private fun BudgetSheet(model: AppModel, name: String, limit: Long?, rolls: Boolean, save: (Long?, Boolean, String?) -> Unit, close: () -> Unit) {
+    val shared = model.view.sharedBudgets[name]
+    val linked = if (model.together || shared != null) model.profiles.filter { it.id in model.hub.profiles } else emptyList()
+    var share by remember { mutableStateOf(shared?.profile) }
     var text by remember { mutableStateOf(limit?.let { (it / 100).toString() } ?: "") }
     var roll by remember { mutableStateOf(rolls) }
     val typed = text.trim()
     Sheet(if (name == "Total") "Monthly budget" else "Budget for $name", "Save", typed.isEmpty() || parseMoney(typed) != null,
-        { save(parseMoney(typed)?.takeIf { it > 0 }, roll); close() }, close) {
+        { save(parseMoney(typed)?.takeIf { it > 0 }, roll, share); close() }, close) {
         Field(text, { text = it }, label = "Rupees a month, empty to remove",
             keyboard = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
         if (name != "Total") Row(verticalAlignment = Alignment.CenterVertically) {
@@ -321,6 +326,20 @@ private fun BudgetSheet(name: String, limit: Long?, rolls: Boolean, save: (Long?
             }
             Flip(roll) { roll = it }
         }
+        if (linked.isNotEmpty()) {
+            Label("Share with")
+            Chips {
+                Choice("No one", share == null) { share = null }
+                linked.forEach { p -> Choice("Who has ${p.name}", share == p.id) { share = p.id } }
+            }
+            linked.firstOrNull { it.id == share }?.let { p ->
+                val others = model.hub.profiles[p.id]?.cloud?.emails?.values?.filter { it != model.hub.me?.email }.orEmpty()
+                Note(if (others.isEmpty()) "No one else has joined ${p.name} yet." else "Seen by ${others.joinToString()}.")
+            }
+            if (shared != null && share != shared.profile) Note("Saving this removes it for the people who see it now.")
+        }
+        if (shared != null && shared.covers.isNotEmpty() && shared.covers.toSet() != model.profiles.map { it.id }.toSet())
+            Note("The phones hold different profiles, so each may count a different amount.")
     }
 }
 

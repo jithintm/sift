@@ -32,6 +32,7 @@ class View(
     val icons: Map<String, String> = emptyMap(),
     /** The order categories were put in on this phone, if any. */
     val categoryOrder: List<String> = emptyList(),
+    val sharedBudgets: Map<String, SharedBudget> = emptyMap(),
 ) {
     val categories: List<String> = arrange(categoryOrder, Categories.builtIn + custom.keys.filter { it !in Categories.builtIn }.sorted())
     /** Group names that are not categories themselves, which can still have a budget. */
@@ -74,14 +75,24 @@ class View(
             }.sortedBy { it.label }
             fun <T> merged(pick: (Snapshot) -> Map<String, T>) = snaps.values.fold(emptyMap<String, T>()) { m, s -> m + pick(s) }
             val own = if (view == TOGETHER) Snapshot(records[TOGETHER].orEmpty().values) else snaps.values.firstOrNull()
-            val budgets = own?.budgets.orEmpty()
+            // Shared budgets belong to Together. On a phone with one profile, that profile is all there is of it.
+            // If two profiles hold one of the same name, the newest counts.
+            val shared = if (view != TOGETHER && profiles.size > 1) emptyMap() else snaps.flatMap { (id, s) -> s.sharedBudgets.map { id to it } }
+                .sortedBy { it.second.updated }.associate { (id, r) -> r.id to SharedBudget(id, r) }
+            val budgets = own?.budgets.orEmpty() + shared.mapValues { it.value.limit }
             return View(items, Coverage(spans), accounts, budgets, snaps.values.flatMap { it.trips }.distinctBy { it.id },
                 merged { it.words }, merged { it.rules }, merged { it.aliases }, merged { it.categories },
-                snaps.values.flatMap { it.notBills }.toSet(), own?.rolls.orEmpty(), merged { it.splitRules }, snaps.values.flatMap { it.fixed }.toSet(), Plan.cardDues(items, spans),
+                snaps.values.flatMap { it.notBills }.toSet(), own?.rolls.orEmpty().filterKeys { it !in shared } + shared.mapNotNull { (name, b) -> b.roll?.let { name to it } }, merged { it.splitRules }, snaps.values.flatMap { it.fixed }.toSet(), Plan.cardDues(items, spans),
                 snaps.values.flatMap { it.goals }.distinctBy { it.id }.sortedBy { it.name.lowercase() }, merged { it.goalOf },
-                snaps.values.flatMap { it.worth }, merged { it.icons }, categoryOrder)
+                snaps.values.flatMap { it.worth }, merged { it.icons }, categoryOrder, shared)
         }
     }
+}
+
+/** A Together budget held in [profile]. [covers] are the profiles it counted where it was last saved. */
+data class SharedBudget(val profile: String, val limit: Long, val roll: Roll?, val covers: List<String>) {
+    constructor(profile: String, r: Record) : this(profile, r.long("v"),
+        if ("since" in r.body) Roll(Budgets.monthAt(r.long("since")), r.long("carry")) else null, r.list("covers"))
 }
 
 /** A change to one record. A null body deletes it. */

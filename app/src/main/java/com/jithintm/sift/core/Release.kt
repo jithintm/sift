@@ -6,16 +6,27 @@ import org.json.JSONObject
 /** A newer version published on GitHub. A beta is a GitHub pre-release. [sha256] is "" when GitHub gave none. */
 data class Release(val version: String, val notes: String, val url: String, val size: Long, val sha256: String, val beta: Boolean = false) {
     companion object {
-        private fun parts(v: String) = v.removePrefix("v").substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
+        private fun numbers(v: String) = v.split('.').map { it.toIntOrNull() ?: 0 }
 
-        fun newer(candidate: String, than: String): Boolean {
-            val a = parts(candidate)
-            val b = parts(than)
+        private fun compare(a: List<Int>, b: List<Int>): Int {
             for (i in 0 until maxOf(a.size, b.size)) {
                 val d = (a.getOrNull(i) ?: 0) - (b.getOrNull(i) ?: 0)
-                if (d != 0) return d > 0
+                if (d != 0) return d
             }
-            return false
+            return 0
+        }
+
+        /** 0.5.0-beta.2 comes after 0.5.0-beta.1 and before 0.5.0 itself. */
+        fun newer(candidate: String, than: String): Boolean {
+            val a = candidate.removePrefix("v")
+            val b = than.removePrefix("v")
+            val main = compare(numbers(a.substringBefore('-')), numbers(b.substringBefore('-')))
+            if (main != 0) return main > 0
+            val x = a.substringAfter('-', "")
+            val y = b.substringAfter('-', "")
+            if (x.isEmpty() || y.isEmpty()) return x.isEmpty() && y.isNotEmpty()
+            val kind = x.substringBefore('.').compareTo(y.substringBefore('.'))
+            return if (kind != 0) kind > 0 else compare(numbers(x.substringAfter('.', "")), numbers(y.substringAfter('.', ""))) > 0
         }
 
         /** The highest version in GitHub's release list that is newer than [current], on this channel. */

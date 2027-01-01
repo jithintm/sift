@@ -63,7 +63,9 @@
 // Point the buttons at the APK itself. Without this they open the releases page.
 fetch('https://api.github.com/repos/jithintm/sift/releases?per_page=30').then(r => r.json()).then(list => {
   const apk = r => r && r.assets.find(a => a.name.endsWith('.apk'));
-  const out = list.filter(r => !r.draft && apk(r)).sort((a, b) => b.tag_name.localeCompare(a.tag_name, undefined, { numeric: true }));
+  // 0.5.0 comes after its own betas.
+  const key = tag => tag.includes('-') ? tag : tag + '-~';
+  const out = list.filter(r => !r.draft && apk(r)).sort((a, b) => key(b.tag_name).localeCompare(key(a.tag_name), undefined, { numeric: true }));
   const stable = out.find(r => !r.prerelease);
   // The label, and for the main button the size of the file.
   const show = (id, release, label, note) => {

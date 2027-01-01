@@ -89,10 +89,11 @@ private fun paint(context: Context, debt: Debt, pay: Payment, link: String, phot
     }
     canvas.drawPath(paper, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() })
 
-    val face = ResourcesCompat.getFont(context, R.font.jakarta) ?: Typeface.DEFAULT
+    // A typewriter face, like a printed receipt. It has no rupee sign; Android takes that from the system font.
+    val face = ResourcesCompat.getFont(context, R.font.courier_prime) ?: Typeface.MONOSPACE
+    val heavy = ResourcesCompat.getFont(context, R.font.courier_prime_bold) ?: Typeface.MONOSPACE
     fun paint(size: Float, colour: Int = INK, bold: Boolean = false) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = size; color = colour; typeface = face
-        if (bold) fontVariationSettings = "'wght' 800"
+        textSize = size; color = colour; typeface = if (bold) heavy else face
     }
     val x = left + PAD
     val end = right - PAD
@@ -104,7 +105,8 @@ private fun paint(context: Context, debt: Debt, pay: Payment, link: String, phot
     fun rule(y: Float) = canvas.drawLine(x, y, end, y, dashes)
 
     var y = top + 130
-    text("For ${debt.person}".let { TextUtils.ellipsize(it, paint(58f, bold = true), end - x, TextUtils.TruncateAt.END).toString() }, y, paint(58f, bold = true), middle = true)
+    val title = paint(56f, bold = true).apply { letterSpacing = 0.08f }
+    text(TextUtils.ellipsize("FOR ${debt.person.uppercase()}", title, end - x, TextUtils.TruncateAt.END).toString(), y, title, middle = true)
     y += 56
     text(today.format(date), y, paint(32f, FAINT), middle = true)
     y += 48
@@ -129,7 +131,7 @@ private fun paint(context: Context, debt: Debt, pay: Payment, link: String, phot
     y += 24
     rule(y)
     y += 96
-    text("Total", y, paint(48f, bold = true))
+    text("TOTAL", y, paint(48f, bold = true).apply { letterSpacing = 0.08f })
     text(rupees(debt.owed, true), y, paint(64f, bold = true), atEnd = true)
     var box = RectF()
     if (upi.isNotEmpty()) {

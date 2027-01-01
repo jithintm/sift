@@ -78,12 +78,16 @@ private fun GoalSheet(model: AppModel, goal: Goal?, close: () -> Unit) {
     var payees by remember { mutableStateOf(goal?.payees.orEmpty()) }
     var picking by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
+    // In Together, a new goal is shared only if asked.
+    val linked = if (model.together) model.profiles.filter { it.id in model.hub.profiles } else emptyList()
+    val unshared = model.profiles.firstOrNull { it.id !in model.hub.profiles }
+    var keepIn by remember { mutableStateOf(if (model.together) (unshared ?: model.profiles.firstOrNull())?.id else null) }
     val taken = model.view.goals.filter { it.id != goal?.id }.flatMap { it.payees }.toSet()
     val repeating = (model.view.recurring.map { it.payee }.distinct() + payees).distinct().filter { it !in taken }
     val money = parseMoney(target)
     Sheet(if (goal == null) "New goal" else "Edit goal", "Save", name.isNotBlank() && money != null && money > 0, {
         model.saveGoal(Goal(goal?.id ?: UUID.randomUUID().toString(), name.trim(), money!!, by, parseMoney(monthly) ?: 0, parseMoney(start) ?: 0,
-            payees, goal?.since ?: model.today()))
+            payees, goal?.since ?: model.today()), keepIn)
         close()
     }, close) {
         Field(name, { name = it }, label = "What for")
@@ -98,6 +102,15 @@ private fun GoalSheet(model: AppModel, goal: Goal?, close: () -> Unit) {
             Label("Repeating payments that fill it from now on")
             Chips { repeating.forEach { p -> Choice(p, p in payees) { payees = if (p in payees) payees - p else payees + p } } }
         }
+        if (goal == null && linked.isNotEmpty()) {
+            Label("Share with")
+            Chips {
+                unshared?.let { p -> Choice("No one", keepIn == p.id) { keepIn = p.id } }
+                linked.forEach { p -> Choice("Who has ${p.name}", keepIn == p.id) { keepIn = p.id } }
+            }
+            if (keepIn != unshared?.id) Note("They see the goal. Payments count for them only from profiles you both have.")
+        }
+        goal?.let { g -> linked.firstOrNull { it.id == model.holds(Kind.GOAL, g.id) }?.let { Note("Shared with those who have ${it.name}.") } }
         if (goal != null) Soft({ deleting = true }) { Text("Delete goal") }
     }
     if (picking) DatesSheet(by ?: model.today(), by ?: model.today(), { from, _ -> by = from }) { picking = false }

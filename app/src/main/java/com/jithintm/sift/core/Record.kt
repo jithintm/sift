@@ -51,6 +51,8 @@ object Kind {
     const val NOT_BILL = "notbill"
     /** A payment the user expects money back for. Not [REFUND], which links money that did come. */
     const val AWAIT = "awaitRefund"
+    /** A budget for the Together view, kept in a profile so that it syncs with whoever shares it. */
+    const val SHARED_BUDGET = "sharedBudget"
     /** The profile's own name, so that it travels with sync. */
     const val PROFILE = "profile"
 }

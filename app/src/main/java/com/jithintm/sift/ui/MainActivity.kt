@@ -241,6 +241,7 @@ fun Root(model: AppModel, applyWindowFlags: () -> Unit) {
                     Screen.Balance -> BalanceScreen(model)
                     Screen.Categories -> CategoriesScreen(model)
                     Screen.Leaks -> LeaksScreen(model)
+                    Screen.WhatIf -> WhatIfScreen(model)
                     is Screen.Subject -> SubjectScreen(model, screen.name, screen.place)
                 }
             }

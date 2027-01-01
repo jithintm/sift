@@ -1,5 +1,6 @@
 package com.jithintm.sift
 
+import com.jithintm.sift.data.*
 import com.jithintm.sift.core.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -121,5 +122,39 @@ class LeaksTest {
         val asked = paid("a").copy(awaiting = true)
         assertEquals(listOf("a"), Leaks.waiting(listOf(asked, paid("b"))).map { it.id })
         assertTrue(Leaks.waiting(listOf(asked.copy(refunded = 380_00))).isEmpty())
+    }
+}
+
+class VersionTest {
+    @Test fun betasComeInOrderBeforeTheRelease() {
+        val order = listOf("0.4.16", "0.5.0-beta.1", "0.5.0-beta.2", "0.5.0-beta.10", "0.5.0", "0.5.1-beta.1")
+        for (i in order.indices) for (j in order.indices) assertEquals("${order[i]} after ${order[j]}", i > j, Release.newer(order[i], order[j]))
+    }
+}
+
+class WhatIfTest {
+    @Test fun aChangedPaymentReplacesTheOldAmount() {
+        assertEquals(20_000L, WhatIf.left(100_000, 80_000))
+        assertEquals(13_000L, WhatIf.left(100_000, 80_000, raise = 5_000, emi = 10_000, changed = listOf(20_000L to 22_000L)))
+        assertEquals(1_000L, WhatIf.monthly(12_000, Every.YEAR))
+    }
+}
+
+class SharedBudgetTest {
+    private fun record(kind: String, id: String, v: Long, updated: Long) = Record(kind, id, updated, "d", mapOf("v" to v, "covers" to listOf("a", "b")))
+
+    @Test fun onlyTogetherShowsASharedBudgetAndTheNewestCounts() {
+        val profiles = listOf(Profile("a", "Me"), Profile("b", "Home"))
+        fun map(vararg r: Record) = r.associateBy { it.key }
+        val records = mapOf(
+            "a" to map(record(Kind.SHARED_BUDGET, "Food", 500, 1)),
+            "b" to map(record(Kind.SHARED_BUDGET, "Food", 700, 2)),
+            TOGETHER to map(record(Kind.BUDGET, "Food", 100, 3), record(Kind.BUDGET, "Travel", 200, 1)))
+        val together = View.of(TOGETHER, profiles, records)
+        assertEquals(mapOf("Food" to 700L, "Travel" to 200L), together.budgets)
+        assertEquals("b", together.sharedBudgets.getValue("Food").profile)
+        assertTrue(View.of("a", profiles, records).budgets.isEmpty())
+        // A partner whose phone has only the shared profile still sees it.
+        assertEquals(700L, View.of("b", profiles.drop(1), records).budgets["Food"])
     }
 }

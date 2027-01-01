@@ -50,6 +50,7 @@ sealed interface Screen {
     data object Categories : Screen
     data class Subject(val name: String, val place: Boolean) : Screen
     data object Leaks : Screen
+    data object WhatIf : Screen
 }
 
 class AppModel(app: Application) : AndroidViewModel(app) {
@@ -293,8 +294,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }, "Trip split")
 
     fun setFixed(category: String, on: Boolean) = change(listOf(Change(home, Kind.FIXED, category, if (on) value(true) else null)), "Saved")
+    /** The profile that has this record now. */
+    fun holds(kind: String, id: String) = library.records.entries.firstOrNull { it.value["$kind/$id"]?.deleted == false }?.key
     private fun holder(kind: String, id: String) = library.records.entries.firstOrNull { "$kind/$id" in it.value }?.key ?: owners().first()
-    fun saveGoal(goal: Goal) = change(listOf(Change(holder(Kind.GOAL, goal.id), Kind.GOAL, goal.id, goal.body())), "Goal saved")
+    fun saveGoal(goal: Goal, keepIn: String? = null) =
+        change(listOf(Change(if (keepIn != null && holds(Kind.GOAL, goal.id) == null) keepIn else holder(Kind.GOAL, goal.id), Kind.GOAL, goal.id, goal.body())), "Goal saved")
     fun deleteGoal(id: String) = change(listOf(Change(holder(Kind.GOAL, id), Kind.GOAL, id, null)), "Goal deleted")
     /** [goal] "" keeps a payment out of every goal. */
     fun setGoal(item: Item, goal: String) = change(listOf(Change(item.profile, Kind.GOAL_OF, item.id, value(goal))), "Saved")
@@ -317,12 +321,24 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** With [roll], what is unused moves to the next month; what has built up so far is kept. */
-    fun setBudget(name: String, limit: Long?, roll: Boolean = false) {
+    /** In Together, [share] is the synced profile to keep the budget in, or null to keep it on this phone. */
+    fun setBudget(name: String, limit: Long?, roll: Boolean = false, share: String? = null) {
         val month = java.time.YearMonth.from(today())
         val body = limit?.let {
             value(it) + if (roll) mapOf("since" to Budgets.monthIndex(month), "carry" to view.carry(name, month)) else emptyMap()
         }
-        change(listOf(Change(home, Kind.BUDGET, name, body)), "Budget saved")
+        if (!together && name !in view.sharedBudgets) return change(listOf(Change(home, Kind.BUDGET, name, body)), "Budget saved")
+        val changes = mutableListOf<Change>()
+        // Whatever else holds this budget is cleared, so that only one figure is left.
+        library.records.forEach { (profile, records) ->
+            if (profile != share && records["${Kind.SHARED_BUDGET}/$name"]?.deleted == false) changes += Change(profile, Kind.SHARED_BUDGET, name, null)
+        }
+        if (share == null) changes += Change(home, Kind.BUDGET, name, body)
+        else {
+            changes += Change(share, Kind.SHARED_BUDGET, name, body?.plus("covers" to profiles.map { it.id }))
+            if (library.records[home]?.get("${Kind.BUDGET}/$name")?.deleted == false) changes += Change(home, Kind.BUDGET, name, null)
+        }
+        change(changes, "Budget saved")
     }
 
     private fun owners() = if (together) profiles.map { it.id } else listOf(viewId)

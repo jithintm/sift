@@ -340,7 +340,7 @@ class UpdateCheck : BroadcastReceiver() {
                     if (!manager.areNotificationsEnabled()) return@let
                     manager.createNotificationChannel(NotificationChannel("updates", "App updates", NotificationManager.IMPORTANCE_DEFAULT))
                     manager.notify(2, Notification.Builder(context, "updates").setSmallIcon(R.drawable.ic_stat)
-                        .setContentTitle("Sift ${r.version}${if (r.beta) " beta" else ""} is ready").setContentText("Tap to see what's new and update")
+                        .setContentTitle("Sift ${r.version}${if (r.beta && '-' !in r.version) " beta" else ""} is ready").setContentText("Tap to see what's new and update")
                         .setContentIntent(openApp(context, null, 6)).setAutoCancel(true).build())
                     prefs.notifiedVersion = r.version
                 }

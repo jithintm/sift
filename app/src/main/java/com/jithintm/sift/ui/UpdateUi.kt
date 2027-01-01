@@ -31,7 +31,7 @@ fun UpdateCard(model: AppModel) {
     Box16(onClick = { open = true }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Sift ${release.version}${if (release.beta) " beta" else ""} is ready", fontWeight = FontWeight.Bold)
+                Text("Sift ${release.version}${if (release.beta && '-' !in release.version) " beta" else ""} is ready", fontWeight = FontWeight.Bold)
                 Note("See what's new and update")
             }
             Button({ open = true }) { Text("Update") }
@@ -47,7 +47,7 @@ fun UpdateSheet(model: AppModel, close: () -> Unit) {
     val release = updater.release ?: return
     val step = updater.step
     val busy = step is AppUpdater.Step.Downloading || step == AppUpdater.Step.Installing
-    Panel("Sift ${release.version}${if (release.beta) " beta" else ""}", close) {
+    Panel("Sift ${release.version}${if (release.beta && '-' !in release.version) " beta" else ""}", close) {
         Note("You have ${BuildConfig.VERSION_NAME} · %.1f MB download · your data stays".format(release.size / 1e6))
         if (release.notes.isNotEmpty()) Text(release.notes)
         Spacer(Modifier.height(8.dp))
