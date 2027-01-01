@@ -177,9 +177,9 @@ fun TxnCard(model: AppModel, item: Item, selected: Boolean = false, dated: Boole
         CardDefaults.cardColors(containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest),
         border = if (selected) BorderStroke(2.dp, accent) else null,
     ) {
-        Row(Modifier.padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            CategoryBadge(item.category)
-            Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = if (model.compact) 6.dp else 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            CategoryBadge(item.category, if (model.compact) 32.dp else 46.dp)
+            Column(Modifier.weight(1f), Arrangement.spacedBy(if (model.compact) 0.dp else 2.dp)) {
                 Text(item.payee, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Note("${if (dated) "${shortDay(t.date)} · " else ""}${if (t.time >= 0) "${clockTime(t.time)} · " else ""}${if (item.skipped) "Skipped" else item.category}${if (item.category == Categories.LENT) item.shares.joinToString { " to ${it.person}" } else if (item.shares.isNotEmpty()) " · split" else ""} · ${t.account.substringBefore(':').let { when (it) { GPay.WALLET -> "UPI Lite"; GPay.CARD, "CARD" -> "Card"; else -> it } }}")
             }

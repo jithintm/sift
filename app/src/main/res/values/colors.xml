@@ -1,1 +1,10 @@
-<resources><color name="ink">#111318</color></resources>
+<resources>
+    <color name="ink">#111318</color>
+    <color name="icon_mint">#C3F1D8</color>
+    <color name="icon_lilac">#DDD2FF</color>
+    <color name="icon_lemon">#F6FB92</color>
+    <color name="icon_sunset">#111318</color>
+    <color name="icon_paper">#FFFFFF</color>
+    <color name="icon_rings">#111318</color>
+    <color name="icon_bars">#111318</color>
+</resources>

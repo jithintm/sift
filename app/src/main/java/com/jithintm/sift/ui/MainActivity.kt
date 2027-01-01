@@ -38,7 +38,7 @@ import androidx.core.view.WindowCompat
 import com.jithintm.sift.extras.UpdateCheck
 import com.jithintm.sift.extras.Reminders
 
-class MainActivity : ComponentActivity() {
+class AppActivity : ComponentActivity() {
     private val model: AppModel by viewModels()
     private var asking = false
     private var stoppedAt = 0L

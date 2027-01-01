@@ -27,7 +27,7 @@ import kotlinx.coroutines.launch
 import com.jithintm.sift.R
 import com.jithintm.sift.core.*
 import com.jithintm.sift.data.*
-import com.jithintm.sift.ui.MainActivity
+import com.jithintm.sift.ui.AppActivity
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -40,7 +40,7 @@ private fun load(context: Context): Pair<Prefs, View> {
     return prefs to library.view(id)
 }
 
-private fun openApp(context: Context) = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+private fun openApp(context: Context) = PendingIntent.getActivity(context, 0, Intent(context, AppActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
 
 const val ADD_STATEMENT = "com.jithintm.sift.ADD"
 
@@ -56,7 +56,7 @@ private fun draw(context: Context, manager: AppWidgetManager, ids: IntArray) {
     fun views(tall: Boolean): RemoteViews {
         val remote = RemoteViews(context.packageName, R.layout.widget)
         remote.setInt(R.id.widget, "setBackgroundResource", if (dark) R.drawable.widget_back_dark
-            else listOf(R.drawable.widget_back_0, R.drawable.widget_back_1, R.drawable.widget_back_2, R.drawable.widget_back_3)[palette])
+            else listOf(R.drawable.widget_back_0, R.drawable.widget_back_1, R.drawable.widget_back_2, R.drawable.widget_back_3, R.drawable.widget_back_4, R.drawable.widget_back_5, R.drawable.widget_back_6, R.drawable.widget_back_7)[palette])
         remote.setImageViewResource(R.id.add, if (dark) R.drawable.widget_add_dark else R.drawable.widget_add)
         listOf(R.id.month, R.id.spent).forEach { remote.setTextColor(it, ink) }
         remote.setTextColor(R.id.detail, ink and 0x00FFFFFF or 0xB3000000.toInt())
@@ -88,7 +88,7 @@ private fun draw(context: Context, manager: AppWidgetManager, ids: IntArray) {
         }
         remote.setOnClickPendingIntent(R.id.widget, openApp(context))
         remote.setOnClickPendingIntent(R.id.add, PendingIntent.getActivity(context, 2,
-            Intent(context, MainActivity::class.java).setAction(ADD_STATEMENT), PendingIntent.FLAG_IMMUTABLE))
+            Intent(context, AppActivity::class.java).setAction(ADD_STATEMENT), PendingIntent.FLAG_IMMUTABLE))
         return remote
     }
     val remote = if (Build.VERSION.SDK_INT >= 31) RemoteViews(mapOf(SizeF(110f, 90f) to views(false), SizeF(160f, 170f) to views(true))) else views(true)

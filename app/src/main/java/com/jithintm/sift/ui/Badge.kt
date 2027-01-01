@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.jithintm.sift.core.Categories
 
@@ -56,8 +57,8 @@ fun categoryIcon(name: String) = knownIcon(name) ?: Icons.Default.Category
 
 /** The category's picture in an ink circle. */
 @Composable
-fun CategoryBadge(name: String) {
-    Box(Modifier.size(46.dp).background(if (MaterialTheme.colorScheme.background.red < 0.5f) Color(0xFF2C3431) else Ink, CircleShape), Alignment.Center) {
-        Icon(categoryIcon(name), name, Modifier.size(22.dp), tint = heroColor)
+fun CategoryBadge(name: String, size: Dp = 46.dp) {
+    Box(Modifier.size(size).background(if (MaterialTheme.colorScheme.background.red < 0.5f) Color(0xFF2C3431) else Ink, CircleShape), Alignment.Center) {
+        Icon(categoryIcon(name), name, Modifier.size(size * 0.48f), tint = heroColor)
     }
 }

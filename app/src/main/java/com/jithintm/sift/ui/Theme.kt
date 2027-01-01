@@ -25,6 +25,10 @@ val palettes = listOf(
     Palette("Sky", Color(0xFFDCEAFB), Color(0xFFCCE2FF), Color(0xFF1F5591), Color(0xFFAACDF8)),
     Palette("Lemon", Color(0xFFEFF2CC), Color(0xFFF6FB92), Color(0xFF5A5800), Color(0xFFE3E87A)),
     Palette("Lilac", Color(0xFFE8E2FA), Color(0xFFDDD2FF), Color(0xFF4E3A99), Color(0xFFC9B8FF)),
+    Palette("Peach", Color(0xFFFCE5DA), Color(0xFFFFD9C7), Color(0xFF9A3F1F), Color(0xFFFFB59B)),
+    Palette("Rose", Color(0xFFFBE3EC), Color(0xFFFFD1E0), Color(0xFF9C2B5C), Color(0xFFF5A8C6)),
+    Palette("Aqua", Color(0xFFD9F1F2), Color(0xFFC2EEF0), Color(0xFF0B6670), Color(0xFF93DDE2)),
+    Palette("Stone", Color(0xFFE6EAE9), Color(0xFFDFE5E3), Color(0xFF3F4B47), Color(0xFFC3CEC9)),
 )
 
 val Ink = Color(0xFF111614)

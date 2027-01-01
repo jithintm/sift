@@ -96,12 +96,12 @@ fun SpendsScreen(model: AppModel) {
                 Note("${list.size} found · spent ${rupees(list.sumOf { it.spend })}", modifier = Modifier.weight(1f).padding(top = 14.dp))
             }
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().swipeMonths(model, !allTime && dates == null), contentPadding = listPadding, verticalArrangement = listGap) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().swipeMonths(model, !allTime && dates == null), contentPadding = listPadding, verticalArrangement = if (model.compact) Arrangement.spacedBy(4.dp) else listGap) {
             itemsIndexed(list, key = { _, i -> i.id }) { at, item ->
               Column {
                 if (at == 0 || list[at - 1].txn.date != item.txn.date)
-                    Text(day(item.txn.date), Modifier.fillMaxWidth().padding(vertical = 4.dp), color = soft, style = MaterialTheme.typography.labelLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                if (at == 0 || list[at - 1].txn.date != item.txn.date) Spacer(Modifier.height(6.dp))
+                    Text(day(item.txn.date), Modifier.fillMaxWidth().padding(vertical = if (model.compact) 0.dp else 4.dp), color = soft, style = MaterialTheme.typography.labelLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                if (at == 0 || list[at - 1].txn.date != item.txn.date) Spacer(Modifier.height(if (model.compact) 2.dp else 6.dp))
                 fun toggle() { selected = if (item.id in selected) selected - item.id else selected + item.id }
                 TxnCard(model, item, item.id in selected, dated = false, onLong = ::toggle) {
                     if (selected.isEmpty()) model.open(Screen.Detail(item.id, list.map { it.id })) else toggle()
