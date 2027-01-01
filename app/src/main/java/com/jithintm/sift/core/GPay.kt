@@ -36,6 +36,8 @@ object GPay {
     fun own(account: String) = account.startsWith("$WALLET:") || account.startsWith("$CARD:")
     /** HDFC and others collect a card bill about this long after closing it. */
     private const val BILL_LAG = 18L
+    /** A bill holds about a month of payments, so one older than this was settled some other way. */
+    private const val BILL_REACH = 55L
 
     /**
      * How much of each card bill paid from a bank is for card payments already listed one by one, so
@@ -49,6 +51,7 @@ object GPay {
             var room = -bill.amount
             for (i in paid.indices) {
                 if (paid[i].date > bill.date.minusDays(BILL_LAG)) break
+                if (paid[i].date < bill.date.minusDays(BILL_REACH)) continue
                 val take = minOf(room, left[i]); left[i] -= take; room -= take
             }
             bill.id to -bill.amount - room

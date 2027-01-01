@@ -21,7 +21,12 @@ object Resolve {
             val auto = Categories.of(t, payee, s.rules, s.words)
             val chosen = s.categoryOf[t.id]?.takeIf { it.isNotEmpty() }
             val moved = t.narration.startsWith("UPI-LITE-", true) && wallet.any { !t.date.isBefore(it.from) && !t.date.isAfter(it.to) }
-            Item(profile, t, payee, chosen ?: if (moved) Categories.SELF else auto.category, (auto.tags + s.tags[t.id].orEmpty()).distinct(),
+            Item(profile, t, payee, chosen ?: when {
+                moved -> Categories.SELF
+                // A card pays shops, so a name that reads like a person's is not a transfer.
+                t.account.startsWith("${GPay.CARD}:") && auto.category == Categories.TRANSFERS -> Categories.OTHER
+                else -> auto.category
+            }, (auto.tags + s.tags[t.id].orEmpty()).distinct(),
                 note = s.notes[t.id].orEmpty(), outside = t.id in s.outside, trip = trips[s.tripOf[t.id]],
                 shares = shares[t.id].orEmpty(), refunded = refunded[t.id] ?: 0, covered = covered[t.id] ?: 0, refundOf = links[t.id],
                 reviewed = t.id in s.reviewed, skipped = t.id in s.skipped && chosen == null && payee !in s.rules, chosen = chosen != null || payee in s.rules)

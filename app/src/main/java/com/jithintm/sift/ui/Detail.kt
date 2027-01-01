@@ -57,9 +57,10 @@ fun DetailScreen(model: AppModel, screen: Screen.Detail) {
                 }
             }
             Box16 {
-                Pair2(if (t.amount > 0) "Received in" else "Paid from", model.view.accounts.firstOrNull { it.key == item.accountKey }?.label ?: t.account)
+                Pair2(if (t.amount > 0) "Received in" else "Paid from", model.view.accounts.firstOrNull { it.key == item.accountKey }?.label ?: when (t.account.substringBefore(':')) { GPay.WALLET -> "UPI Lite"; GPay.CARD -> "Card, via Google Pay"; else -> t.account })
                 Pair2("On", day(t.date))
-                Pair2("Balance after", rupees(t.balance, true))
+                // Google Pay gives no balance.
+                if (!GPay.own(t.account)) Pair2("Balance after", rupees(t.balance, true))
                 Note(t.narration)
                 if (t.ref.isNotEmpty()) Note("Ref ${t.ref}")
             }

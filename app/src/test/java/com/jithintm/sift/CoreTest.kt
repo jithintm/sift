@@ -365,5 +365,8 @@ class MoneyTest {
             txn("HDFC:1111", 11, 12, -1_000_00, "CC 000111XXXXXX2222 AUTOPAY SI-TAD"))
         // The 10 November payment is too recent to be on the bill collected on the 12th.
         org.junit.Assert.assertEquals(695_00L, GPay.covered(txns).values.single())
+        // With the bills in between missing, a much later one leaves the old payment alone.
+        val late = listOf(txns[0], txn("HDFC:1111", 12, 20, -1_000_00, "CC 000111XXXXXX2222 AUTOPAY SI-TAD"))
+        org.junit.Assert.assertEquals(0L, GPay.covered(late).values.single())
     }
 }

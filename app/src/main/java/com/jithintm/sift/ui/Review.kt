@@ -132,7 +132,7 @@ fun ReviewScreen(model: AppModel) {
         if (group != null) Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(10.dp)) {
             val first = group.first()
             Soft({ model.open(Screen.Detail(first.id, group.map { it.id })) }, Modifier.weight(1f).height(52.dp)) { Text("Details") }
-            Button({ model.skip(group.map { it.id }); unticked = emptySet(); all = false }, Modifier.weight(1f).height(52.dp)) { Text("Skip ›") }
+            Button({ model.skip(ticked.map { it.id }); moveOn() }, Modifier.weight(1f).height(52.dp), enabled = ticked.isNotEmpty()) { Text("Skip ›") }
         }
     }
     if (renaming && group != null) AskText("Name for ${group.first().payee}", "Name", group.first().payee, allowEmpty = true,
