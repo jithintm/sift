@@ -111,3 +111,8 @@ data class Item(
     /** The part of the spend that counts against monthly budgets. */
     val budgeted: Long get() = if (outside || (trip != null && !trip.inBudget)) 0 else spend
 }
+
+/** A word on a page. [y] grows downwards. */
+data class Word(val text: String, val x: Float, val y: Float, val right: Float)
+
+class UnreadableStatement(message: String) : Exception(message)

@@ -3,11 +3,6 @@ package com.jithintm.sift.core
 import java.time.LocalDate
 import kotlin.math.abs
 
-/** A word on a page. [y] grows downwards. */
-data class Word(val text: String, val x: Float, val y: Float, val right: Float)
-
-class UnreadableStatement(message: String) : Exception(message)
-
 val BANKS = listOf("HDFC", "SBI", "IDFC", "Federal", "Other")
 
 /**
