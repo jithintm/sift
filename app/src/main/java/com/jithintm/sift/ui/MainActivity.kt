@@ -52,6 +52,12 @@ class MainActivity : ComponentActivity() {
         UpdateCheck.schedule(this)
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { model.keepSynced() } }
         setContent {
+            // A first budget is the moment to ask, so that alerts about it can be shown.
+            LaunchedEffect(model.view.budgets.isNotEmpty()) {
+                if (model.view.budgets.isNotEmpty() && Build.VERSION.SDK_INT >= 33 && model.prefs.budgetAlerts &&
+                    checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 8)
+            }
             SiftTheme(model.dark, model.palette) {
                 val dark = isDark
                 SideEffect {
@@ -93,6 +99,11 @@ class MainActivity : ComponentActivity() {
         if (model.locked) unlock()
     }
 
+    override fun onResume() {
+        super.onResume()
+        model.checkBudgets()
+    }
+
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations) stoppedAt = android.os.SystemClock.elapsedRealtime()
@@ -116,7 +127,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun open(intent: Intent) {
-        if (intent.action == Intent.ACTION_VIEW) intent.data?.let { model.read(it) }
+        @Suppress("DEPRECATION")
+        val uri = when (intent.action) {
+            Intent.ACTION_VIEW -> intent.data
+            Intent.ACTION_SEND -> intent.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM)
+            else -> null
+        }
+        uri?.let { model.read(it) }
     }
 }
 

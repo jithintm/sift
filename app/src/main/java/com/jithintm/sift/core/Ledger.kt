@@ -35,6 +35,18 @@ class Coverage(spans: List<Span>) {
         return if (all) Cover.FULL else if (any) Cover.PARTIAL else Cover.NONE
     }
 
+    /** As [month] being full, with every credit card covered too: anything carried forward needs that. */
+    fun whole(m: YearMonth): Boolean = month(m) == Cover.FULL && byAccount.filterKeys { it.contains("/${Cards.PREFIX}") }.values
+        .all { ranges -> ranges.any { !it.first.isAfter(m.atDay(1)) && !it.second.isBefore(m.atEndOfMonth()) } }
+
+    /** Accounts whose next statement should be out by [today], each with the first day it lacks. */
+    fun due(today: LocalDate): List<Pair<String, LocalDate>> = byAccount.mapNotNull { (account, ranges) ->
+        val end = ranges.lastOrNull()?.second ?: return@mapNotNull null
+        val card = account.contains("/${Cards.PREFIX}")
+        val late = if (card) !end.plusMonths(1).isAfter(today) else end.isBefore(today.withDayOfMonth(1).minusDays(1))
+        if (late) account to end.plusDays(1) else null
+    }.sortedBy { it.second }
+
     /** Stretches with no statement between two uploaded ones. */
     fun gaps(): List<Span> = byAccount.flatMap { (account, ranges) ->
         ranges.zipWithNext { a, b -> Span(account, a.second.plusDays(1), b.first.minusDays(1)) }

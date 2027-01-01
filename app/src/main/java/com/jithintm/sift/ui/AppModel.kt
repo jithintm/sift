@@ -1,5 +1,6 @@
 package com.jithintm.sift.ui
 
+import com.jithintm.sift.extras.budgetAlerts
 import android.app.Application
 import android.net.Uri
 import androidx.compose.runtime.*
@@ -123,12 +124,16 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
     fun today(): LocalDate = LocalDate.now()
 
+    /** Also run on coming to the front: permission to notify may only just have been given. */
+    fun checkBudgets() = budgetAlerts(getApplication(), view, prefs, today())
+
     fun refresh() {
         profiles = library.profiles
         if (viewId != TOGETHER && profiles.none { it.id == viewId } || viewId == TOGETHER && profiles.size < 2) viewId = profiles.first().id
         view = library.view(viewId)
         if (view.accounts.none { it.key == account }) account = null
         refreshOutside(getApplication())
+        budgetAlerts(getApplication(), view, prefs, today())
     }
 
     fun show(id: String) {
@@ -233,7 +238,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         change(changes, "Payment recorded")
     }
 
-    fun setBudget(name: String, limit: Long?) = change(listOf(Change(home, Kind.BUDGET, name, limit?.let(::value))), "Budget saved")
+    /** With [roll], what is unused moves to the next month; what has built up so far is kept. */
+    fun setBudget(name: String, limit: Long?, roll: Boolean = false) {
+        val month = java.time.YearMonth.from(today())
+        val body = limit?.let {
+            value(it) + if (roll) mapOf("since" to Budgets.monthIndex(month), "carry" to view.carry(name, month)) else emptyMap()
+        }
+        change(listOf(Change(home, Kind.BUDGET, name, body)), "Budget saved")
+    }
 
     private fun owners() = if (together) profiles.map { it.id } else listOf(viewId)
     fun saveTrip(trip: Trip, profile: String = owners().first()) {

@@ -38,6 +38,9 @@ class Prefs(context: Context) {
     var palette: Int get() = p.getInt("palette", 0); set(v) = p.edit().putInt("palette", v).apply()
     var lock: Boolean get() = p.getBoolean("lock", false); set(v) = p.edit().putBoolean("lock", v).apply()
     var hideRecents: Boolean get() = p.getBoolean("hideRecents", false); set(v) = p.edit().putBoolean("hideRecents", v).apply()
+    var budgetAlerts: Boolean get() = p.getBoolean("budgetAlerts", true); set(v) = p.edit().putBoolean("budgetAlerts", v).apply()
+    /** The budget warnings already given. */
+    var alerted: Set<String> get() = p.getStringSet("alerted", emptySet())!!; set(v) = p.edit().putStringSet("alerted", v).apply()
     var remindBills: Boolean get() = p.getBoolean("remind", false); set(v) = p.edit().putBoolean("remind", v).apply()
     var rememberPasswords: Boolean get() = p.getBoolean("remember", true); set(v) = p.edit().putBoolean("remember", v).apply()
 

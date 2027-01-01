@@ -89,6 +89,8 @@ fun SettingsScreen(model: AppModel, applyWindowFlags: () -> Unit) {
                 }
                 Toggle("Hide in recent apps", null, hide) { hide = it; prefs.hideRecents = it; applyWindowFlags() }
                 Toggle("Remember PDF passwords", "Encrypted, on this phone only", keep) { keep = it; prefs.rememberPasswords = it; if (!it) prefs.forgetPasswords() }
+                var alerts by remember { mutableStateOf(prefs.budgetAlerts) }
+                Toggle("Budget alerts", "At 80% of a budget and when over", alerts) { alerts = it; prefs.budgetAlerts = it; model.refresh() }
                 Toggle("Bill reminders", "A notification up to 2 days before", remind) { on ->
                     if (on && Build.VERSION.SDK_INT >= 33) notify.launch(Manifest.permission.POST_NOTIFICATIONS)
                     else { remind = on; prefs.remindBills = on; Reminders.schedule(context) }

@@ -1,5 +1,6 @@
 package com.jithintm.sift.data
 
+import java.time.YearMonth
 import com.jithintm.sift.core.*
 import java.time.LocalDate
 import java.util.UUID
@@ -21,9 +22,23 @@ class View(
     val aliases: Map<String, String>,
     val custom: Map<String, String>,
     val notBills: Set<String>,
+    val rolls: Map<String, Roll> = emptyMap(),
 ) {
     val categories: List<String> = Categories.builtIn + custom.keys.filter { it !in Categories.builtIn }.sorted()
     val recurring: List<Recurring> by lazy { Insights.recurring(items, coverage, notBills) }
+
+    /** What [name] has spent against its budget in [month]. */
+    fun used(name: String, month: YearMonth): Long = items.filter { it.month == month }
+        .let { list -> if (name == "Total") list.sumOf { it.budgeted } else Insights.used(list, name, custom) }
+
+    /** Money left over from earlier months, for a budget that keeps it. */
+    fun carry(name: String, month: YearMonth): Long {
+        val limit = budgets[name] ?: return 0
+        val roll = rolls[name] ?: return 0
+        return Budgets.carry(limit, roll, month, { used(name, it) }, coverage::whole)
+    }
+
+    fun limit(name: String, month: YearMonth): Long? = budgets[name]?.let { it + carry(name, month) }
 
     companion object {
         fun of(view: String, profiles: List<Profile>, records: Map<String, Map<String, Record>>): View {
@@ -41,10 +56,11 @@ class View(
                 Account(key, profile, info, last.balance, last.date, if (view == TOGETHER) "$owner ${info.label}" else info.label)
             }.sortedBy { it.label }
             fun <T> merged(pick: (Snapshot) -> Map<String, T>) = snaps.values.fold(emptyMap<String, T>()) { m, s -> m + pick(s) }
-            val budgets = if (view == TOGETHER) Snapshot(records[TOGETHER].orEmpty().values).budgets else snaps.values.firstOrNull()?.budgets.orEmpty()
+            val own = if (view == TOGETHER) Snapshot(records[TOGETHER].orEmpty().values) else snaps.values.firstOrNull()
+            val budgets = own?.budgets.orEmpty()
             return View(items, Coverage(spans), accounts, budgets, snaps.values.flatMap { it.trips }.distinctBy { it.id },
                 merged { it.words }, merged { it.rules }, merged { it.aliases }, merged { it.categories },
-                snaps.values.flatMap { it.notBills }.toSet())
+                snaps.values.flatMap { it.notBills }.toSet(), own?.rolls.orEmpty())
         }
     }
 }

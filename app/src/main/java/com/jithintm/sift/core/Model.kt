@@ -71,6 +71,7 @@ class Snapshot(records: Collection<Record>) {
     /** Categories the user added, name to parent ("" for none). */
     val categories = of(Kind.CATEGORY).associate { it.id to it.str("parent") }
     val budgets = of(Kind.BUDGET).associate { it.id to it.long("v") }.filterValues { it > 0 }
+    val rolls = of(Kind.BUDGET).filter { "since" in it.body }.associate { it.id to Roll(Budgets.monthAt(it.long("since")), it.long("carry")) }
     val trips = of(Kind.TRIP).map {
         fun day(n: String) = it.long(n).takeIf { v -> v != 0L }?.let(LocalDate::ofEpochDay)
         Trip(it.id, it.str("name"), day("from"), day("to"), it.long("budget"), it.flag("inBudget"))

@@ -452,4 +452,30 @@ class MoneyTest {
         org.junit.Assert.assertEquals(mapOf("A" to "33.33", "B" to "33.33"), Split.start(100_00, two, Split.Mode.AMOUNT))
         org.junit.Assert.assertEquals(listOf("33", "50", "16.66"), listOf(330_00L, 500_00L, 166_69L).map { Split.percent(it, 1_000_00) })
     }
+
+    @Test fun unusedBudgetMovesOnOnlyFromWholeMonths() {
+        val jan = java.time.YearMonth.of(2025, 1)
+        val used = mapOf(jan to 600_00L, jan.plusMonths(1) to 0L, jan.plusMonths(2) to 1_500_00L)
+        fun carry(m: Long, vararg missing: Long) = Budgets.carry(1_000_00, Roll(jan, 0), jan.plusMonths(m), { used[it] ?: 0L }, { Budgets.monthIndex(it) - Budgets.monthIndex(jan) !in missing })
+        org.junit.Assert.assertEquals(0L, carry(0))
+        org.junit.Assert.assertEquals(400_00L, carry(1))
+        org.junit.Assert.assertEquals("a month without statements adds nothing", 400_00L, carry(2, 1))
+        org.junit.Assert.assertEquals(1_400_00L, carry(2))
+        org.junit.Assert.assertEquals(900_00L, carry(3))
+        org.junit.Assert.assertEquals(jan, Budgets.monthAt(Budgets.monthIndex(jan)))
+    }
+
+    @Test fun budgetsWarnAtFourFifthsAndWhenPassed() {
+        val used = mapOf("A" to 79_00L, "B" to 80_00L, "C" to 101_00L)
+        val alerts = Budgets.alerts(mapOf("A" to 100_00L, "B" to 100_00L, "C" to 100_00L)) { used.getValue(it) }
+        org.junit.Assert.assertEquals(listOf("B" to false, "C" to true), alerts.map { it.name to it.over })
+    }
+
+    @Test fun anAccountIsDueOnceItsNextStatementShouldBeOut() {
+        fun day(m: Int, d: Int) = java.time.LocalDate.of(2025, m, d)
+        val cover = Coverage(listOf(Span("me/HDFC:1", day(1, 1), day(2, 28)), Span("me/CARD:2", day(2, 5), day(3, 4))))
+        org.junit.Assert.assertEquals(emptyList<String>(), cover.due(day(3, 20)).map { it.first })
+        org.junit.Assert.assertEquals(listOf("me/HDFC:1" to day(3, 1), "me/CARD:2" to day(3, 5)), cover.due(day(4, 4)))
+        org.junit.Assert.assertFalse("card not covered to the end of the month", cover.whole(java.time.YearMonth.of(2025, 2)))
+    }
 }

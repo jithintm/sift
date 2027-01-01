@@ -175,10 +175,11 @@ fun BudgetsScreen(model: AppModel) {
     val unset = names.filter { it !in view.budgets && used(it) > 0 }
     val outside = items.filter { it.spend > 0 && it.spend != it.budgeted }
     @Composable fun meter(name: String, label: String) {
-        val limit = view.budgets.getValue(name)
+        val carried = view.carry(name, month)
+        val limit = view.budgets.getValue(name) + carried
         val u = used(name)
         val color = if (u > limit) bad else if (u * 5 >= limit * 4) androidx.compose.ui.graphics.Color(0xFFB26B00) else accent
-        Meter(label, "${rupees(u)} / ${rupees(limit)}", u.toFloat() / limit, color,
+        Meter(if (carried > 0) "$label · ${rupees(carried)} carried over" else label, "${rupees(u)} / ${rupees(limit)}", u.toFloat() / limit, color,
             if (u > limit) "${rupees(u - limit)} over" else if (u * 5 >= limit * 4) "Close to the limit" else null) { editing = name }
     }
     Column(Modifier.fillMaxSize()) {
@@ -215,9 +216,25 @@ fun BudgetsScreen(model: AppModel) {
             }
         }
     }
-    editing?.let { name ->
-        AskText(if (name == "Total") "Monthly budget" else "Budget for $name", "Rupees a month, empty to remove",
-            view.budgets[name]?.let { (it / 100).toString() } ?: "", number = true, allowEmpty = true,
-            valid = { it.isEmpty() || parseMoney(it) != null }, save = { model.setBudget(name, parseMoney(it)?.takeIf { v -> v > 0 }) }) { editing = null }
+    editing?.let { name -> BudgetSheet(name, view.budgets[name], name in view.rolls, { limit, roll -> model.setBudget(name, limit, roll) }) { editing = null } }
+}
+
+/** A month's limit, and whether what is left of it moves on. */
+@Composable
+private fun BudgetSheet(name: String, limit: Long?, rolls: Boolean, save: (Long?, Boolean) -> Unit, close: () -> Unit) {
+    var text by remember { mutableStateOf(limit?.let { (it / 100).toString() } ?: "") }
+    var roll by remember { mutableStateOf(rolls) }
+    val typed = text.trim()
+    Sheet(if (name == "Total") "Monthly budget" else "Budget for $name", "Save", typed.isEmpty() || parseMoney(typed) != null,
+        { save(parseMoney(typed)?.takeIf { it > 0 }, roll); close() }, close) {
+        Field(text, { text = it }, label = "Rupees a month, empty to remove",
+            keyboard = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
+        if (name != "Total") Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Carry unused money over")
+                Note("Added to next month, once statements cover the whole month.")
+            }
+            Flip(roll) { roll = it }
+        }
     }
 }

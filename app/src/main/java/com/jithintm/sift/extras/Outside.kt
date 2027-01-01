@@ -69,6 +69,32 @@ fun refreshOutside(context: Context) {
     if (ids.isNotEmpty()) draw(context, manager, ids)
 }
 
+/**
+ * Says once when a budget reaches four fifths, and once when it is passed. Statements arrive after
+ * the fact, so last month still counts.
+ */
+fun budgetAlerts(context: Context, view: View, prefs: Prefs, today: LocalDate) {
+    val manager = context.getSystemService(NotificationManager::class.java)
+    if (!prefs.budgetAlerts || !manager.areNotificationsEnabled()) return
+    val month = view.coverage.end?.let(YearMonth::from) ?: return
+    if (month < YearMonth.from(today).minusMonths(1)) return
+    val limits = view.budgets.keys.associateWith { view.limit(it, month)!! }
+    val sent = prefs.alerted
+    val fresh = Budgets.alerts(limits) { view.used(it, month) }.filter { "${prefs.view}|${it.key(month)}" !in sent }
+    if (fresh.isEmpty()) return
+    // Passing the limit also settles the earlier warning.
+    prefs.alerted = (sent + fresh.flatMap { a -> listOfNotNull("${prefs.view}|${a.key(month)}", "${prefs.view}|${a.copy(over = false).key(month)}") })
+        .filter { it.split('|')[1] >= month.minusMonths(2).toString() }.toSet()
+    manager.createNotificationChannel(NotificationChannel("budgets", "Budget alerts", NotificationManager.IMPORTANCE_DEFAULT))
+    val text = if (prefs.lock) "Open the app to see it." else fresh.joinToString("\n") { a ->
+        val name = if (a.name == "Total") "Monthly budget" else a.name
+        if (a.over) "$name: over by ${rupees(a.used - a.limit)}" else "$name: ${rupees(a.used)} of ${rupees(a.limit)}"
+    }
+    manager.notify(3, Notification.Builder(context, "budgets").setSmallIcon(R.drawable.ic_stat)
+        .setContentTitle(if (fresh.any { it.over }) "Over budget" else "Close to a budget").setContentText(text.substringBefore('\n'))
+        .setStyle(Notification.BigTextStyle().bigText(text)).setContentIntent(openApp(context)).setAutoCancel(true).build())
+}
+
 /** Once a day, mention bills due within two days. */
 class Reminders : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {

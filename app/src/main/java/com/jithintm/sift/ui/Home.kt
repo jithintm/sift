@@ -79,6 +79,9 @@ fun HomeScreen(model: AppModel, add: () -> Unit) {
                 }
             }
             item { MonthCard(model) }
+            view.coverage.due(model.today()).take(2).forEach { (key, from) ->
+                item { Note("To add next: ${statementName(view, key)}, from ${day(from)}.") }
+            }
             view.coverage.gaps().takeLast(2).forEach { gap ->
                 item { Note("No statement for ${day(gap.from)} to ${day(gap.to)}. Add it any time.", bad) }
             }
@@ -97,6 +100,16 @@ fun HomeScreen(model: AppModel, add: () -> Unit) {
     }
 }
 
+/** What a statement is for, from its account key. */
+private fun statementName(view: com.jithintm.sift.data.View, key: String): String {
+    val account = key.substringAfter('/')
+    return when {
+        account.startsWith(Cards.PREFIX) -> "card ··${account.substringAfter(':')} statement"
+        account.startsWith("${GPay.WALLET}:") -> "your Google Pay statement"
+        else -> "${view.accounts.firstOrNull { it.key == key }?.label ?: account.substringBefore(':')} statement"
+    }
+}
+
 /** The balance on the theme's pastel, with the three things done from here underneath. */
 @Composable
 private fun Balance(model: AppModel, add: () -> Unit, rename: (com.jithintm.sift.data.Account) -> Unit) {
@@ -106,7 +119,9 @@ private fun Balance(model: AppModel, add: () -> Unit, rename: (com.jithintm.sift
             Surface(Modifier.fillMaxWidth(), RoundedCornerShape(26.dp), heroColor, Ink) {
                 Column(Modifier.padding(vertical = 22.dp, horizontal = 16.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
                     Text("Total balance", style = MaterialTheme.typography.titleMedium)
-                    Text(rupees(view.accounts.sumOf { it.balance }), style = MaterialTheme.typography.displayMedium, maxLines = 1)
+                    // Google Pay and card statements carry no balance, and ₹0 would be a lie.
+                    if (view.accounts.isEmpty()) Text("Add a bank statement to see it", style = MaterialTheme.typography.titleLarge)
+                    else Text(rupees(view.accounts.sumOf { it.balance }), style = MaterialTheme.typography.displayMedium, maxLines = 1)
                     val only = view.accounts.singleOrNull()
                     Text(listOfNotNull(only?.label, "up to ${view.coverage.end?.let(::day) ?: "—"}").joinToString(" · "),
                         if (only != null) Modifier.combinedClickableOnce({ rename(only) }).padding(8.dp) else Modifier, style = MaterialTheme.typography.bodySmall)

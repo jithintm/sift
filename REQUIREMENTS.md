@@ -2,7 +2,7 @@
 
 ## Statements
 - Source of every transaction is an uploaded bank PDF. No manual entry, no SMS.
-- Banks: HDFC, SBI, IDFC FIRST, Federal (savings). Password-protected PDFs. Preview before saving.
+- Banks: HDFC, SBI, IDFC FIRST, Federal (savings); HDFC credit cards; Google Pay statements. Password-protected PDFs. Preview before saving.
 - Upload any time, in any order: overlaps never duplicate, older statements fill gaps, edits survive.
 - Missing periods show as "no data", not zero, and do not distort comparisons or subscription detection.
 
@@ -37,5 +37,14 @@
 - Usable by anyone without signing in; signed-in users cannot read each other's data.
 
 ## Not included
-Manual cash entry, credit card statements, salary-day month, GPay/PhonePe statements, SMS,
-share-from-Gmail import, upload reminders.
+Manual cash entry, salary-day month, PhonePe statements, SMS, bank linking, investment prices.
+
+## Approved 2027-01-01, built in batches (each a beta)
+1. Budget alerts (80% and over, for this month or last, can be turned off); rollover of unused money, per category,
+   from fully covered months only; "what to upload next" on Home; share a PDF to Sift from another app;
+   no ₹0 balance for data that has no bank statement.
+2. Repeating splits; trip settle-up; merge two names into one person; UPI pay-me link in reminders.
+3. Card due date reminder and shortfall warning; flexible budget; "safe until salary".
+4. Savings goals, filled by marked or repeating payments; net worth with typed assets and loans;
+   money-flow chart.
+5. Choose and order Home cards; category groups and icons; a modern home screen widget.
