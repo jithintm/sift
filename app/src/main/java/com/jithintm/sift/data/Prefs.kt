@@ -73,22 +73,37 @@ class Prefs(context: Context) {
         }.generateKey()
     }
 
-    fun passwords(): List<String> = p.getStringSet("passwords", emptySet()).orEmpty().mapNotNull { stored ->
-        runCatching {
-            val bytes = Base64.decode(stored, Base64.NO_WRAP)
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))
-            cipher.doFinal(bytes, 12, bytes.size - 12).decodeToString()
-        }.getOrNull()
+    private fun unseal(stored: String): String? = runCatching {
+        val bytes = Base64.decode(stored, Base64.NO_WRAP)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))
+        cipher.doFinal(bytes, 12, bytes.size - 12).decodeToString()
+    }.getOrNull()
+
+    private fun seal(text: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        return Base64.encodeToString(cipher.iv + cipher.doFinal(text.toByteArray()), Base64.NO_WRAP)
     }
+
+    fun passwords(): List<String> = p.getStringSet("passwords", emptySet()).orEmpty().mapNotNull(::unseal)
 
     fun remember(password: String) {
         if (!rememberPasswords || password.isEmpty() || password in passwords()) return
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, key())
-        val stored = Base64.encodeToString(cipher.iv + cipher.doFinal(password.toByteArray()), Base64.NO_WRAP)
-        p.edit().putStringSet("passwords", p.getStringSet("passwords", emptySet()).orEmpty() + stored).apply()
+        p.edit().putStringSet("passwords", p.getStringSet("passwords", emptySet()).orEmpty() + seal(password)).apply()
     }
 
     fun forgetPasswords() = p.edit().remove("passwords").apply()
+
+    // Statements from email. None of this is ever a record, so it is neither synced nor backed up.
+    var mailAddress: String get() = p.getString("mailAddress", "")!!; set(v) = p.edit().putString("mailAddress", v).apply()
+    var mailPassword: String get() = unseal(p.getString("mailPassword", "")!!).orEmpty(); set(v) = p.edit().putString("mailPassword", seal(v)).apply()
+    var mailSender: String get() = p.getString("mailSender", "")!!; set(v) = p.edit().putString("mailSender", v).apply()
+    var mailFound: String get() = p.getString("mailFound", "")!!; set(v) = p.edit().putString("mailFound", v).apply()
+    /** Attachments already added or cleared, and those already mentioned. */
+    var mailDone: Set<String> get() = p.getStringSet("mailDone", emptySet())!!.toSet(); set(v) = p.edit().putStringSet("mailDone", v).apply()
+    var mailTold: Set<String> get() = p.getStringSet("mailTold", emptySet())!!.toSet(); set(v) = p.edit().putStringSet("mailTold", v).apply()
+    var mailRefused: Boolean get() = p.getBoolean("mailRefused", false); set(v) = p.edit().putBoolean("mailRefused", v).apply()
+
+    fun forgetMail() = p.edit().apply { listOf("mailAddress", "mailPassword", "mailSender", "mailFound", "mailDone", "mailTold", "mailRefused").forEach(::remove) }.apply()
 }

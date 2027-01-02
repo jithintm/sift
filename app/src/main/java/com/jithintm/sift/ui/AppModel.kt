@@ -372,9 +372,113 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun changeDark(v: String) { prefs.dark = v; dark = v }
     fun changePalette(v: Int) { prefs.palette = v; palette = v; refreshOutside(getApplication()) }
 
+    // Statements from email
+
+    var mailAddress by mutableStateOf(prefs.mailAddress)
+        private set
+    var mailFound by mutableStateOf(com.jithintm.sift.data.Mail.read(prefs.mailFound))
+        private set
+    var mailBusy by mutableStateOf(false)
+        private set
+    var mailError by mutableStateOf<String?>(null)
+        private set
+    var mailStatus by mutableStateOf<String?>(null)
+        private set
+    /** The downloaded file being imported, and which attachment it is. */
+    private var mailFile: Pair<Uri, String>? = null
+    private var mailing: String? = null
+
+    /** The daily check may have found something while the app was away. */
+    fun reloadMail() {
+        mailAddress = prefs.mailAddress
+        mailFound = com.jithintm.sift.data.Mail.read(prefs.mailFound)
+        if (prefs.mailRefused) mailStatus = "Gmail refused the app password. Tap Change to enter it again."
+        com.jithintm.sift.extras.MailCheck.schedule(getApplication())
+    }
+
+    private fun mailProblem(e: Exception) = when (e) {
+        is com.jithintm.sift.core.LoginRefused -> "Gmail refused that address and app password."
+        else -> "Couldn't reach Gmail. Check the connection and try again."
+    }
+
+    /** Tries the login before anything is kept. */
+    fun mailOn(address: String, password: String, sender: String, done: () -> Unit) {
+        val user = address.trim()
+        val secret = password.filterNot { it.isWhitespace() }
+        if ((user + secret).any { it.code !in 33..126 }) { mailError = "Use plain letters, without spaces in the address."; return }
+        mailBusy = true
+        mailError = null
+        viewModelScope.launch {
+            try {
+                val found = withContext(Dispatchers.IO) { com.jithintm.sift.data.Mail.find(user, secret, sender) }
+                if (user != prefs.mailAddress) prefs.forgetMail()
+                prefs.mailPassword = secret
+                prefs.mailSender = sender.trim()
+                prefs.mailAddress = user
+                prefs.mailRefused = false
+                // What is already there is listed without a notification.
+                val waiting = found.filter { it.id !in prefs.mailDone }
+                prefs.mailFound = com.jithintm.sift.data.Mail.write(waiting)
+                prefs.mailTold = waiting.map { it.id }.toSet()
+                mailStatus = if (waiting.isEmpty()) "No statements found yet." else "${waiting.size} waiting, under Add PDF."
+                reloadMail()
+                done()
+            } catch (e: Exception) {
+                mailError = mailProblem(e)
+            } finally {
+                mailBusy = false
+            }
+        }
+    }
+
+    fun lookInMail() {
+        mailBusy = true
+        viewModelScope.launch {
+            mailStatus = try {
+                withContext(Dispatchers.IO) { com.jithintm.sift.extras.checkMail(prefs) }
+                val n = com.jithintm.sift.data.Mail.read(prefs.mailFound).size
+                if (n == 0) "Nothing new." else "$n waiting, under Add PDF."
+            } catch (e: Exception) {
+                mailProblem(e)
+            }
+            mailBusy = false
+            reloadMail()
+        }
+    }
+
+    fun mailOff() {
+        prefs.forgetMail()
+        java.io.File(getApplication<Application>().cacheDir, "mail").deleteRecursively()
+        mailStatus = null
+        mailError = null
+        mailFile = null
+        reloadMail()
+    }
+
+    fun openMail(a: com.jithintm.sift.core.Attachment) {
+        importing = ImportState.Reading
+        viewModelScope.launch {
+            try {
+                val file = withContext(Dispatchers.IO) { com.jithintm.sift.data.Mail.download(getApplication(), prefs, a) }
+                val uri = Uri.fromFile(file)
+                mailFile = uri to a.id
+                read(uri)
+            } catch (e: Exception) {
+                importing = ImportState.Failed(mailProblem(e))
+            }
+        }
+    }
+
+    fun clearMail() {
+        prefs.mailDone = prefs.mailDone + mailFound.map { it.id }
+        prefs.mailFound = ""
+        reloadMail()
+    }
+
     // Import
 
     fun read(uri: Uri, typed: String = "") {
+        mailing = mailFile?.takeIf { it.first == uri }?.second
         importing = ImportState.Reading
         viewModelScope.launch {
             reading = withContext(Dispatchers.IO) { getApplication<Application>().fileKey(uri) }
@@ -429,6 +533,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private fun save(profile: String, records: List<Record>) {
         reading?.let { prefs.seen = prefs.seen + it; reading = null }
+        mailing?.let { id ->
+            prefs.mailDone = prefs.mailDone + id
+            prefs.mailFound = com.jithintm.sift.data.Mail.write(mailFound.filter { it.id != id })
+            mailing = null
+            reloadMail()
+        }
         library.merge(profile, records)
         syncSoon()
         importing = null

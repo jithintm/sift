@@ -32,8 +32,8 @@ android {
         applicationId = "com.jithintm.sift"
         minSdk = 29
         targetSdk = 37
-        versionCode = 32
-        versionName = "0.5.0-beta.1"
+        versionCode = 33
+        versionName = "0.5.0-beta.2"
         listOf("PROJECT", "APP", "KEY", "WEB_CLIENT").forEach {
             buildConfigField("String", "FIREBASE_$it", "\"${firebase[it] ?: ""}\"")
         }

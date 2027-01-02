@@ -105,6 +105,7 @@ class AppActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         model.checkBudgets()
+        model.reloadMail()
     }
 
     override fun onStop() {
@@ -141,6 +142,7 @@ class AppActivity : ComponentActivity() {
         if (intent.action == com.jithintm.sift.extras.ADD_STATEMENT) model.adding = true
         // A notification or widget opens the screen it is for.
         intent.getStringExtra(com.jithintm.sift.extras.OPEN_SCREEN)?.let { name ->
+            if (name == com.jithintm.sift.extras.OpenTo.MAIL) model.adding = true
             model.tab(when (name) {
                 com.jithintm.sift.extras.OpenTo.BUDGETS -> Screen.Budgets
                 com.jithintm.sift.extras.OpenTo.BILLS -> Screen.Bills
@@ -205,7 +207,7 @@ fun Root(model: AppModel, applyWindowFlags: () -> Unit) {
     // With a folder picked, its statements are listed first; without one, straight to the file picker.
     var listing by rememberSaveable { mutableStateOf(false) }
     val browse = { pick.launch(arrayOf("application/pdf")) }
-    val add = { if (model.folders.isEmpty()) browse() else listing = true }
+    val add = { if (model.folders.isEmpty() && model.mailFound.isEmpty()) browse() else listing = true }
     LaunchedEffect(model.adding) { if (model.adding) { model.adding = false; add() } }
     if (listing) FilesPanel(model, browse) { listing = false }
     val screen = model.stack.last()

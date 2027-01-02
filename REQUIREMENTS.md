@@ -76,4 +76,5 @@ Manual cash entry, salary-day month, PhonePe statements, SMS, bank linking, inve
 - Not wanted for now (2027-01-01): low balance warning, salary day plan, loan payoff, emergency fund; card
   dues, rewards, tax folder, rent receipts, freelancer mode.
 - Testing builds are versioned X.Y.Z-beta.N.
-- Email statement import, if built, is opt-in: off until the user turns it on.
+- Statements from Gmail: opt-in, off until set up; app password, read-only, checked daily, notification when a
+  statement arrives. (done in 0.5.0-beta.2; not yet tried against a real mailbox)

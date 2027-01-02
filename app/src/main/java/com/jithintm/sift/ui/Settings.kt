@@ -106,6 +106,7 @@ fun SettingsScreen(model: AppModel, applyWindowFlags: () -> Unit) {
                     else { remind = on; prefs.remindBills = on; Reminders.schedule(context) }
                 }
             }
+            MailSettings(model)
             Box16 {
                 Label("Getting paid back")
                 var upi by remember { mutableStateOf(prefs.upiId) }

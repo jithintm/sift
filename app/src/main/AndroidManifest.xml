@@ -73,6 +73,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+        <service android:name=".extras.MailCheck" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
         <receiver android:name=".data.InstallResult" android:exported="false" />
         <receiver android:name=".extras.UpdateCheck" android:exported="false" />
         <receiver android:name=".extras.SpendWidget" android:label="Spend and trend" android:exported="false">

@@ -37,6 +37,7 @@ Overlapping statements are fine: a payment already saved is not added again.
 - Your own category groups, pictures and order, and a Home screen arranged the way you like.
 - Several accounts and profiles, dark mode, eight colour themes and app icons, app lock and fifteen home screen widgets.
 - A statement folder that lists just your PDFs, and "Share to Sift" from other apps.
+- If you turn it on, a daily look in Gmail for bank statements, with a notification when one arrives.
 - Password-locked backups and CSV export.
 - Optional end-to-end encrypted sync across your phones, and profiles, budgets and goals shared with a partner.
 

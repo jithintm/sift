@@ -58,6 +58,7 @@ object OpenTo {
     const val OWES = "owes"
     const val BALANCE = "balance"
     const val GOALS = "goals"
+    const val MAIL = "mail"
     const val WORTH = "worth"
     const val LEAKS = "leaks"
 }

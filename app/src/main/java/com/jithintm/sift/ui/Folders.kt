@@ -1,5 +1,7 @@
 package com.jithintm.sift.ui
 
+import androidx.compose.material3.Text
+import androidx.compose.material.icons.filled.Email
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -86,12 +88,19 @@ fun FilesPanel(model: AppModel, browse: () -> Unit, close: () -> Unit) {
         files = withContext(Dispatchers.IO) { model.folders.flatMap { context.pdfs(Uri.parse(it)) }.sortedByDescending { it.changed } }
     }
     Panel("Add a statement", close) {
+        if (model.mailFound.isNotEmpty()) {
+            Label("From your email")
+            model.mailFound.take(12).forEach { a ->
+                Option(a.name, { close(); model.openMail(a) }, sub = "${a.from} · ${day(a.date)}", icon = Icons.Default.Email)
+            }
+            Soft({ model.clearMail() }) { Text("Clear this list") }
+        }
         // Above the list, so a full folder doesn't bury them.
         val reading = files == null
-        Option(if (reading) "Reading folders…" else "Refresh", { files = null; visit++ }, icon = Icons.Default.Refresh)
+        if (model.folders.isNotEmpty()) Option(if (reading) "Reading folders…" else "Refresh", { files = null; visit++ }, icon = Icons.Default.Refresh)
         Option("Browse all files", { close(); browse() }, icon = Icons.Default.FolderOpen)
         Option("Add another folder", add, icon = Icons.Default.CreateNewFolder)
-        files?.let { found ->
+        if (model.folders.isNotEmpty()) files?.let { found ->
             if (found.isEmpty()) Note("No PDFs in your folders yet.")
             val seen = model.prefs.seen
             found.take(40).forEach { f ->
